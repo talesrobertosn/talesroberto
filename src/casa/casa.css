@@ -1,0 +1,66 @@
+.casa {
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: var(--e-6) var(--e-4) calc(var(--e-5) + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(120% 80% at 50% 0%, var(--superficie) 0%, transparent 60%),
+    var(--papel);
+}
+
+.casa-centro {
+  align-self: center;
+  justify-self: center;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: var(--e-4);
+  animation: casa-surge 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.casa-sobrescrito {
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+}
+
+.casa-nome {
+  font-size: clamp(44px, 9vw, 96px);
+  font-weight: 340;
+  letter-spacing: -0.03em;
+  font-variation-settings: 'opsz' 144;
+  color: var(--tinta);
+}
+
+.casa-nome em {
+  font-style: italic;
+  color: var(--verde);
+}
+
+.casa-fio {
+  width: 48px;
+  height: 1px;
+  background: var(--latao);
+  margin-top: var(--e-2);
+}
+
+.casa-breve {
+  font-family: var(--fonte-titulo);
+  font-style: italic;
+  font-size: 18px;
+  color: var(--tinta-2);
+}
+
+.casa-rodape {
+  text-align: center;
+  font-size: 12px;
+  color: var(--tinta-3);
+}
+
+@keyframes casa-surge {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

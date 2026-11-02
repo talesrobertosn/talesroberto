@@ -1,0 +1,189 @@
+/* Tokens e base compartilhados pela casa e pelo bunker.
+   Marfim, verde profundo e grafite; serifa editorial nos títulos, sans precisa na interface. */
+
+@import '@fontsource-variable/fraunces/opsz.css';
+@import '@fontsource-variable/fraunces/opsz-italic.css';
+@import '@fontsource-variable/inter/index.css';
+
+:root {
+  color-scheme: light;
+  --papel: #f6f2e9;
+  --superficie: #fbf9f4;
+  --superficie-2: #f0ebe0;
+  --superficie-3: #e7e1d3;
+  --linha: #e0d9ca;
+  --linha-forte: #cfc6b4;
+  --tinta: #1d2220;
+  --tinta-2: #48504c;
+  --tinta-3: #7a817c;
+  --verde: #1f4d3a;
+  --verde-forte: #143426;
+  --verde-tinta: #f6f2e9;
+  --verde-suave: #dfe9e1;
+  --verde-medio: #6f9a82;
+  --latao: #a47f36;
+  --latao-suave: #f1e6cc;
+  --perigo: #a3392c;
+  --perigo-suave: #f6e1dc;
+  --sombra-1: 0 1px 0 rgb(29 34 32 / 0.04), 0 1px 2px rgb(29 34 32 / 0.06);
+  --sombra-2: 0 1px 0 rgb(29 34 32 / 0.03), 0 8px 24px -8px rgb(29 34 32 / 0.18);
+  --sombra-3: 0 24px 64px -16px rgb(20 30 25 / 0.32);
+
+  --fonte-titulo: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --fonte-ui: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  --raio-1: 8px;
+  --raio-2: 12px;
+  --raio-3: 18px;
+  --raio-total: 999px;
+
+  --e-1: 4px;
+  --e-2: 8px;
+  --e-3: 12px;
+  --e-4: 16px;
+  --e-5: 24px;
+  --e-6: 32px;
+  --e-7: 48px;
+  --e-8: 72px;
+
+  --transicao: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) {
+    color-scheme: dark;
+    --papel: #111513;
+    --superficie: #171c19;
+    --superficie-2: #1e2420;
+    --superficie-3: #262d29;
+    --linha: #29302c;
+    --linha-forte: #3a433e;
+    --tinta: #ece7dc;
+    --tinta-2: #b8b3a8;
+    --tinta-3: #848a85;
+    --verde: #8cc6a3;
+    --verde-forte: #b3dcc2;
+    --verde-tinta: #0f1d16;
+    --verde-suave: #1c2e24;
+    --verde-medio: #5d8a70;
+    --latao: #d2ad62;
+    --latao-suave: #2e2717;
+    --perigo: #e48a7c;
+    --perigo-suave: #3a1f1a;
+    --sombra-1: 0 1px 0 rgb(0 0 0 / 0.3);
+    --sombra-2: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+    --sombra-3: 0 24px 64px -16px rgb(0 0 0 / 0.7);
+  }
+}
+
+:root[data-tema='escuro'] {
+  color-scheme: dark;
+  --papel: #111513;
+  --superficie: #171c19;
+  --superficie-2: #1e2420;
+  --superficie-3: #262d29;
+  --linha: #29302c;
+  --linha-forte: #3a433e;
+  --tinta: #ece7dc;
+  --tinta-2: #b8b3a8;
+  --tinta-3: #848a85;
+  --verde: #8cc6a3;
+  --verde-forte: #b3dcc2;
+  --verde-tinta: #0f1d16;
+  --verde-suave: #1c2e24;
+  --verde-medio: #5d8a70;
+  --latao: #d2ad62;
+  --latao-suave: #2e2717;
+  --perigo: #e48a7c;
+  --perigo-suave: #3a1f1a;
+  --sombra-1: 0 1px 0 rgb(0 0 0 / 0.3);
+  --sombra-2: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+  --sombra-3: 0 24px 64px -16px rgb(0 0 0 / 0.7);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--fonte-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--fonte-titulo);
+  font-weight: 450;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+  margin: 0;
+  font-optical-sizing: auto;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--verde);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--verde-suave);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.visualmente-oculto {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
