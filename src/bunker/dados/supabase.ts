@@ -5,7 +5,12 @@ import type {
   Exercicio,
   Ficha,
   Item,
+  Arquivo,
+  Evolucao,
   MetasCorpo,
+  Paciente,
+  PacienteResumo,
+  Nota,
   PesoCorporal,
   Plano,
   RegistroDiario,
@@ -15,7 +20,11 @@ import type {
   Sessao,
 } from './tipos'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+// Aceita a URL colada com sobras (".../rest/v1/", barra no fim): o cliente precisa só da raiz do projeto.
+const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)
+  ?.trim()
+  .replace(/\/(rest|auth)\/v1\/?$/, '')
+  .replace(/\/+$/, '')
 const chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 
 export const supabaseConfigurado = Boolean(url && chave)
@@ -62,6 +71,13 @@ function serieComContexto(r: Record<string, unknown>): SerieComContexto {
   const s = r.treino_sessoes as { rodada: number | null; ficha_nome: string | null; plano_id: string | null } | null
   const { treino_sessoes: _ignorado, ...resto } = r
   return { ...serie(resto), rodada: s?.rodada ?? null, ficha_nome: s?.ficha_nome ?? null, plano_id: s?.plano_id ?? null }
+}
+
+async function removerDoStorage(arquivos: Pick<Arquivo, 'caminho' | 'miniatura'>[]) {
+  const caminhos = arquivos.flatMap((a) => [a.caminho, a.miniatura]).filter((c): c is string => Boolean(c))
+  if (caminhos.length === 0) return
+  const { error } = await supabase().storage.from('pacientes').remove(caminhos)
+  if (error) throw new Error('Não foi possível apagar os arquivos: ' + error.message)
 }
 
 export function repositorioSupabase(): Repositorio {
@@ -275,6 +291,121 @@ export function repositorioSupabase(): Repositorio {
 
     async apagarRegistro(id) {
       ok(await db().from('diario_registros').delete().eq('id', id))
+    },
+
+    async notas() {
+      return ok(await db().from('notas').select('id, titulo, tipo, conteudo, ordem, atualizado_em').order('ordem').order('criado_em')) as Nota[]
+    },
+
+    async criarNota(titulo, ordem, tipo = 'texto') {
+      return ok(
+        await db().from('notas').insert({ titulo, ordem, tipo }).select('id, titulo, tipo, conteudo, ordem, atualizado_em').single(),
+      ) as Nota
+    },
+
+    async salvarNota(id, campos) {
+      return ok(
+        await db().from('notas').update(campos).eq('id', id).select('id, titulo, tipo, conteudo, ordem, atualizado_em').single(),
+      ) as Nota
+    },
+
+    async apagarNota(id) {
+      ok(await db().from('notas').delete().eq('id', id))
+    },
+
+    async pacientes() {
+      const linhas = ok(
+        await db().from('pacientes').select('*, paciente_evolucoes(data, tipo)').eq('arquivado', false).order('nome'),
+      ) as (Paciente & { paciente_evolucoes: { data: string; tipo: string }[] })[]
+      return linhas.map(({ paciente_evolucoes: ev, ...p }): PacienteResumo => {
+        const datas = ev.map((e) => e.data).sort()
+        const cirurgias = ev.filter((e) => e.tipo === 'cirurgia').map((e) => e.data).sort()
+        return { ...p, ultima_data: datas.at(-1) ?? null, cirurgia_data: cirurgias.at(-1) ?? null, registros: ev.length }
+      })
+    },
+
+    async paciente(id) {
+      return ok(await db().from('pacientes').select('*').eq('id', id).maybeSingle()) as Paciente | null
+    },
+
+    async salvarPaciente(p, id) {
+      const q = id ? db().from('pacientes').update(p).eq('id', id) : db().from('pacientes').insert(p)
+      return ok(await q.select('*').single()) as Paciente
+    },
+
+    async apagarPaciente(id) {
+      const arquivos = ok(await db().from('paciente_arquivos').select('caminho, miniatura').eq('paciente_id', id)) as Arquivo[]
+      await removerDoStorage(arquivos)
+      ok(await db().from('pacientes').delete().eq('id', id))
+    },
+
+    async evolucoes(pacienteId) {
+      return ok(
+        await db()
+          .from('paciente_evolucoes')
+          .select('*, arquivos:paciente_arquivos(*)')
+          .eq('paciente_id', pacienteId)
+          .order('data', { ascending: false })
+          .order('criado_em', { ascending: false }),
+      ) as Evolucao[]
+    },
+
+    async salvarEvolucao(e, id) {
+      const q = id ? db().from('paciente_evolucoes').update(e).eq('id', id) : db().from('paciente_evolucoes').insert(e)
+      return ok(await q.select('*, arquivos:paciente_arquivos(*)').single()) as Evolucao
+    },
+
+    async apagarEvolucao(e) {
+      await removerDoStorage(e.arquivos)
+      ok(await db().from('paciente_evolucoes').delete().eq('id', e.id))
+    },
+
+    async enviarArquivo(pacienteId, evolucaoId, envio) {
+      const { data: s } = await db().auth.getSession()
+      const dono = s.session?.user.id
+      if (!dono) throw new Error('Sessão expirada. Entre de novo.')
+      const base = `${dono}/${pacienteId}/${crypto.randomUUID()}`
+      const ext = envio.tipo === 'application/pdf' ? 'pdf' : envio.tipo === 'image/png' ? 'png' : 'jpg'
+      const caminho = `${base}.${ext}`
+      const balde = db().storage.from('pacientes')
+      const up = await balde.upload(caminho, envio.principal, { contentType: envio.tipo, upsert: false })
+      if (up.error) throw new Error('Não foi possível enviar o arquivo: ' + up.error.message)
+      let miniatura: string | null = null
+      if (envio.miniatura) {
+        const m = await balde.upload(`${base}_mini.jpg`, envio.miniatura, { contentType: 'image/jpeg', upsert: false })
+        if (!m.error) miniatura = `${base}_mini.jpg`
+      }
+      return ok(
+        await db()
+          .from('paciente_arquivos')
+          .insert({
+            paciente_id: pacienteId,
+            evolucao_id: evolucaoId,
+            caminho,
+            miniatura,
+            tipo: envio.tipo,
+            bytes: envio.principal.size,
+            largura: envio.largura,
+            altura: envio.altura,
+          })
+          .select('*')
+          .single(),
+      ) as Arquivo
+    },
+
+    async apagarArquivo(a) {
+      await removerDoStorage([a])
+      ok(await db().from('paciente_arquivos').delete().eq('id', a.id))
+    },
+
+    async links(caminhos) {
+      const unicos = [...new Set(caminhos.filter(Boolean))]
+      if (unicos.length === 0) return {}
+      const { data, error } = await db().storage.from('pacientes').createSignedUrls(unicos, 3600)
+      if (error) throw new Error(error.message)
+      const out: Record<string, string> = {}
+      for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl
+      return out
     },
   }
 }

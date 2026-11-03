@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { repo } from '../dados/repo'
 import { CATEGORIAS_PADRAO, type CategoriaDiario, type RegistroDiario } from '../dados/tipos'
 import { Carregando, Falha, Folha, useAviso, useDados, Vazio } from '../ui/componentes'
 import { IconeBusca, IconeDiario } from '../ui/icones'
-import { dataLonga, hora } from '../ui/formato'
+import { dataLonga, hora, hojeLocal } from '../ui/formato'
+import { normalizar } from '../pacientes/util'
 
 export const HUMORES = [
   { valor: 1, rotulo: 'Muito ruim', cor: '#a3392c' },
@@ -43,6 +44,7 @@ export function Compor({
   const [humor, setHumor] = useState<number | null>(inicial?.humor ?? null)
   const [categoria, setCategoria] = useState<string | null>(inicial?.categoria ?? null)
   const [etiquetas, setEtiquetas] = useState((inicial?.etiquetas ?? []).join(', '))
+  const [dia, setDia] = useState(inicial ? diaLocal(inicial.escrito_em) : hojeLocal())
   const [aberto, setAberto] = useState(!compacto || Boolean(inicial))
   const [salvando, setSalvando] = useState(false)
   const avisar = useAviso()
@@ -61,6 +63,7 @@ export function Compor({
             .split(',')
             .map((e) => e.trim().toLowerCase())
             .filter(Boolean),
+          escrito_em: momentoDoDia(dia, inicial?.escrito_em),
         },
         inicial?.id,
       )
@@ -70,6 +73,7 @@ export function Compor({
         setHumor(null)
         setCategoria(null)
         setEtiquetas('')
+        setDia(hojeLocal())
         setAberto(!compacto)
       }
       avisar(inicial ? 'Registro atualizado' : 'Guardado no diário')
@@ -145,12 +149,22 @@ export function Compor({
               </button>
             )}
           </div>
-          <input
-            className="entrada"
-            placeholder="Etiquetas, separadas por vírgula"
-            value={etiquetas}
-            onChange={(e) => setEtiquetas(e.target.value)}
-          />
+          <div className="grade-campos">
+            <label className="campo">
+              <span className="campo-rotulo">Pessoas e etiquetas</span>
+              <input
+                className="entrada"
+                placeholder="valéria, ciclo, trabalho"
+                autoCapitalize="none"
+                value={etiquetas}
+                onChange={(e) => setEtiquetas(e.target.value)}
+              />
+            </label>
+            <label className="campo">
+              <span className="campo-rotulo">Dia</span>
+              <input className="entrada" type="date" value={dia} max={hojeLocal()} onChange={(e) => setDia(e.target.value || hojeLocal())} />
+            </label>
+          </div>
           <div className="linha">
             <span className="discreto espaco so-teclado">⌘ + Enter salva</span>
             <button className="botao botao-primario" onClick={salvar} disabled={salvando || (!texto.trim() && !titulo.trim())}>
@@ -163,26 +177,88 @@ export function Compor({
   )
 }
 
+/** AAAA-MM-DD local de um instante. */
+function diaLocal(iso: string) {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Hoje: agora. Outro dia: mantém a hora original (edição) ou usa o meio-dia. */
+function momentoDoDia(dia: string, original?: string): string {
+  if (dia === hojeLocal() && !original) return new Date().toISOString()
+  if (original && diaLocal(original) === dia) return original
+  const base = original ? new Date(original) : null
+  const [a, m, d] = dia.split('-').map(Number)
+  return new Date(a, m - 1, d, base?.getHours() ?? 12, base?.getMinutes() ?? 0).toISOString()
+}
+
+/** Normaliza letra por letra (sem acento, minúscula) mantendo as posições do texto original. */
+const plano = (t: string) => [...t].map((c) => normalizar(c).charAt(0) || c).join('')
+
+function trecho(texto: string, termo: string) {
+  if (!termo) return texto
+  const i = plano(texto).indexOf(termo)
+  if (i <= 90) return texto
+  const inicio = texto.lastIndexOf(' ', i - 60)
+  return '…' + texto.slice(inicio > 0 ? inicio + 1 : i - 60)
+}
+
+function Destacar({ texto, termo }: { texto: string; termo: string }) {
+  if (!termo) return <>{texto}</>
+  const p = plano(texto)
+  const partes: React.ReactNode[] = []
+  let de = 0
+  for (let i = p.indexOf(termo); i >= 0; i = p.indexOf(termo, i + termo.length)) {
+    partes.push(texto.slice(de, i), <mark key={i}>{texto.slice(i, i + termo.length)}</mark>)
+    de = i + termo.length
+  }
+  partes.push(texto.slice(de))
+  return <>{partes}</>
+}
+
+/** Registros de ~1 mês atrás (26 a 34 dias): para lembrar de ciclos, humores e combinados. */
+export function haUmMes(registros: RegistroDiario[]) {
+  const agora = Date.now()
+  return registros.filter((r) => {
+    const dias = (agora - new Date(r.escrito_em).getTime()) / 86_400_000
+    return dias >= 26 && dias <= 34
+  })
+}
+
 export function Diario() {
   const [busca, setBusca] = useState('')
-  const [buscaAtiva, setBuscaAtiva] = useState('')
   const [categoria, setCategoria] = useState<string | null>(null)
+  const [etiqueta, setEtiqueta] = useState<string | null>(null)
   const [editando, setEditando] = useState<RegistroDiario | null>(null)
   const { todas, recarregar: recarregarCategorias } = useCategorias()
-  const { dados, erro, carregando, recarregar } = useDados(
-    () => repo.registros({ busca: buscaAtiva, categoria: categoria ?? undefined }),
-    [buscaAtiva, categoria],
-  )
+  // Tudo de uma vez: a busca roda no aparelho, instantânea e sem ligar para acentos ("valeria" acha "Valéria").
+  const { dados: todos, erro, carregando, recarregar } = useDados(() => repo.registros({ limite: 5000 }), [])
   const avisar = useAviso()
+  const termo = plano(busca.trim())
 
-  useEffect(() => {
-    const t = setTimeout(() => setBuscaAtiva(busca), 300)
-    return () => clearTimeout(t)
-  }, [busca])
+  const dados = useMemo(
+    () =>
+      (todos ?? []).filter(
+        (r) =>
+          (!categoria || r.categoria === categoria) &&
+          (!etiqueta || r.etiquetas.includes(etiqueta)) &&
+          (!termo || plano(`${r.titulo ?? ''}\n${r.texto}\n${r.categoria ?? ''}\n${r.etiquetas.join(' ')}`).includes(termo)),
+      ),
+    [todos, categoria, etiqueta, termo],
+  )
+
+  // Pessoas e etiquetas mais usadas viram atalhos de filtro.
+  const etiquetasFrequentes = useMemo(() => {
+    const conta = new Map<string, number>()
+    for (const r of todos ?? []) for (const e of r.etiquetas) conta.set(e, (conta.get(e) ?? 0) + 1)
+    return [...conta.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([e]) => e)
+  }, [todos])
+
+  const lembrancas = useMemo(() => haUmMes(todos ?? []), [todos])
 
   const porDia = useMemo(() => {
     const m = new Map<string, RegistroDiario[]>()
-    for (const r of dados ?? []) {
+    for (const r of dados) {
       const d = new Date(r.escrito_em)
       const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
       m.set(k, [...(m.get(k) ?? []), r])
@@ -208,21 +284,53 @@ export function Diario() {
         <Compor categorias={todas} aoSalvar={recarregar} compacto aoNovaCategoria={novaCategoria} />
       </section>
 
+      {lembrancas.length > 0 && !termo && (
+        <section className="lembranca">
+          <span className="lembranca-rotulo">Há cerca de um mês</span>
+          {lembrancas.slice(0, 3).map((r) => (
+            <button key={r.id} className="registro" style={{ ['--cor-humor' as string]: corHumor(r.humor) }} onClick={() => setEditando(r)}>
+              <span className="lembranca-texto">{r.titulo ?? r.texto}</span>
+              <span className="registro-meta">
+                <span>{dataLonga(r.escrito_em)}</span>
+                {r.humor && <span className="etiqueta">{HUMORES.find((h) => h.valor === r.humor)?.rotulo}</span>}
+                {r.etiquetas.map((e) => (
+                  <span key={e} className="etiqueta etiqueta-verde">
+                    #{e}
+                  </span>
+                ))}
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
+
       <section className="pilha">
-        <label className="campo">
-          <span className="visualmente-oculto">Buscar no diário</span>
-          <div className="linha" style={{ position: 'relative' }}>
-            <IconeBusca style={{ position: 'absolute', left: 14, width: 18, color: 'var(--tinta-3)' }} />
-            <input
-              className="entrada"
-              type="search"
-              placeholder="Buscar palavras…"
-              style={{ paddingLeft: 40 }}
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-            />
+        <div className="busca">
+          <IconeBusca />
+          <input
+            className="entrada"
+            type="search"
+            enterKeyHint="search"
+            placeholder="Buscar: um nome, um lugar, uma palavra…"
+            aria-label="Buscar no diário"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+        {termo && todos && (
+          <p className="discreto">
+            {dados.length} {dados.length === 1 ? 'registro' : 'registros'} com “{busca.trim()}”
+          </p>
+        )}
+        {etiquetasFrequentes.length > 0 && (
+          <div className="fichas-opcao" aria-label="Pessoas e etiquetas">
+            {etiquetasFrequentes.map((e) => (
+              <button key={e} className="pilula" aria-pressed={etiqueta === e} onClick={() => setEtiqueta(etiqueta === e ? null : e)}>
+                #{e}
+              </button>
+            ))}
           </div>
-        </label>
+        )}
         <div className="fichas-opcao">
           <button className="pilula" aria-pressed={categoria === null} onClick={() => setCategoria(null)}>
             Tudo
@@ -236,11 +344,11 @@ export function Diario() {
       </section>
 
       {erro != null && <Falha erro={erro} tentar={recarregar} />}
-      {carregando && !dados && <Carregando />}
-      {dados && dados.length === 0 && (
+      {carregando && !todos && <Carregando />}
+      {todos && dados.length === 0 && (
         <div className="painel">
-          <Vazio icone={<IconeDiario />} titulo={buscaAtiva || categoria ? 'Nada encontrado' : 'Página em branco'}>
-            <p>{buscaAtiva || categoria ? 'Tente outras palavras ou outra categoria.' : 'Escreva o primeiro registro acima — uma linha já basta.'}</p>
+          <Vazio icone={<IconeDiario />} titulo={termo || categoria || etiqueta ? 'Nada encontrado' : 'Página em branco'}>
+            <p>{termo || categoria || etiqueta ? 'Tente outras palavras ou outro filtro.' : 'Escreva o primeiro registro acima — uma linha já basta.'}</p>
           </Vazio>
         </div>
       )}
@@ -257,10 +365,19 @@ export function Diario() {
               style={{ ['--cor-humor' as string]: corHumor(r.humor) }}
               onClick={() => setEditando(r)}
             >
-              {r.titulo && <span className="registro-titulo">{r.titulo}</span>}
-              {r.texto && <span className="registro-texto">{r.texto}</span>}
+              {r.titulo && (
+                <span className="registro-titulo">
+                  <Destacar texto={r.titulo} termo={termo} />
+                </span>
+              )}
+              {r.texto && (
+                <span className="registro-texto">
+                  <Destacar texto={trecho(r.texto, termo)} termo={termo} />
+                </span>
+              )}
               <span className="registro-meta">
                 <span>{hora(r.escrito_em)}</span>
+                {r.humor && <span className="etiqueta">{HUMORES.find((h) => h.valor === r.humor)?.rotulo}</span>}
                 {r.categoria && <span className="etiqueta">{r.categoria}</span>}
                 {r.etiquetas.map((e) => (
                   <span key={e} className="etiqueta etiqueta-verde">

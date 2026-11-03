@@ -1,13 +1,28 @@
 import type { ReactNode } from 'react'
-import { IconeAjustes, IconeCorpo, IconeDiario, IconeInicio, IconeTreino } from '../ui/icones'
+import {
+  IconeAjustes,
+  IconeCorpo,
+  IconeDiario,
+  IconeInicio,
+  IconeNotas,
+  IconePacientes,
+  IconeReticencias,
+  IconeTreino,
+} from '../ui/icones'
 import { rota } from './rota'
 
+// Computador: tudo na lateral. Celular: as quatro telas do dia a dia + "Mais" (Corpo, Diário, Ajustes).
 const ITENS = [
   { para: '/', rotulo: 'Início', Icone: IconeInicio },
+  { para: '/pacientes', rotulo: 'Pacientes', Icone: IconePacientes },
   { para: '/treino', rotulo: 'Treino', Icone: IconeTreino },
+  { para: '/notas', rotulo: 'Notas', Icone: IconeNotas },
   { para: '/corpo', rotulo: 'Corpo', Icone: IconeCorpo },
   { para: '/diario', rotulo: 'Diário', Icone: IconeDiario },
 ]
+
+const ABAS_CELULAR = [...ITENS.slice(0, 4), { para: '/mais', rotulo: 'Mais', Icone: IconeReticencias }]
+const DENTRO_DO_MAIS = ['/mais', '/corpo', '/diario', '/ajustes']
 
 const ativo = (atual: string, para: string) => (para === '/' ? atual === '/' : atual === para || atual.startsWith(para + '/'))
 
@@ -58,8 +73,15 @@ export function Casca({ atual, children }: { atual: string; children: ReactNode 
       </main>
 
       <nav className="abas" aria-label="Seções">
-        {ITENS.map(({ para, rotulo, Icone }) => (
-          <a key={para} className="aba" href={rota(para)} aria-current={ativo(atual, para) ? 'page' : undefined}>
+        {ABAS_CELULAR.map(({ para, rotulo, Icone }) => (
+          <a
+            key={para}
+            className="aba"
+            href={rota(para)}
+            aria-current={
+              (para === '/mais' ? DENTRO_DO_MAIS.some((m) => ativo(atual, m)) : ativo(atual, para)) ? 'page' : undefined
+            }
+          >
             <Icone />
             {rotulo}
           </a>

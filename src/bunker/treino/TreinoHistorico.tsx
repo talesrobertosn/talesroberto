@@ -55,7 +55,7 @@ export function TreinoHistorico() {
                 <span className="linha-valor">
                   {s.series} séries
                   <small>
-                    R{s.rodada ?? '—'} · {inteiro(s.volume)} kg
+                    rodada {s.rodada ?? '—'}
                   </small>
                 </span>
                 <IconeSeta className="seta" />

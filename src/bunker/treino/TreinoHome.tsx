@@ -3,7 +3,7 @@ import { repo } from '../dados/repo'
 import { rota } from '../app/rota'
 import { Carregando, Falha, useAviso, useDados, Vazio } from '../ui/componentes'
 import { IconeDownload, IconeGrafico, IconeRelogio, IconeSeta, IconeTreino } from '../ui/icones'
-import { duracao, inteiro, quando } from '../ui/formato'
+import { duracao, quando } from '../ui/formato'
 import { pacoteBloco1 } from './importacao'
 import { FICHAS, PLANO } from './bloco1'
 import { carregarPainel, comecarTreino, seriesDaFicha, type PainelTreino } from './estado'
@@ -157,7 +157,7 @@ function ComPlano({ painel }: { painel: PainelTreino }) {
               </span>
               <span className="linha-principal">
                 <strong>{f.nome}</strong>
-                <span>{f.conteudo}</span>
+                <span className="linha-quebra">{f.conteudo}</span>
               </span>
               <span className="linha-valor">
                 {seriesDaFicha(academia, f.id)}
@@ -169,63 +169,49 @@ function ComPlano({ painel }: { painel: PainelTreino }) {
         </div>
       </section>
 
-      <section className="grade-2">
-        <div className="secao">
-          <div className="secao-cabecalho">
-            <h2 className="secao-titulo">Últimos treinos</h2>
-            <a className="discreto" href={rota('/treino/historico')}>
-              Ver todos
-            </a>
-          </div>
-          <div className="painel lista">
-            {recentes.slice(0, 4).map((s) => (
-              <a key={s.id} className="linha-lista" href={rota(`/treino/sessao/${s.id}`)}>
-                <span className="linha-principal">
-                  <strong>{s.ficha_nome ?? 'Treino livre'}</strong>
-                  <span>
-                    {quando(s.iniciada_em)} · rodada {s.rodada ?? '—'}
-                    {!s.concluida_em && ' · em andamento'}
-                  </span>
-                </span>
-                <span className="linha-valor">
-                  {s.series}
-                  <small>{inteiro(s.volume)} kg</small>
-                </span>
-              </a>
-            ))}
-            {recentes.length === 0 && <p className="painel-corpo discreto">Nenhum treino registrado ainda.</p>}
-          </div>
+      <section className="secao">
+        <div className="secao-cabecalho">
+          <h2 className="secao-titulo">Últimos treinos</h2>
+          <a href={rota('/treino/historico')}>Ver todos</a>
         </div>
-        <div className="secao">
-          <h2 className="secao-titulo">Ferramentas</h2>
-          <div className="painel lista">
-            <a className="linha-lista" href={rota('/treino/historico')}>
-              <IconeRelogio className="seta" />
+        <div className="painel lista">
+          {recentes.slice(0, 5).map((s) => (
+            <a key={s.id} className="linha-lista" href={rota(`/treino/sessao/${s.id}`)}>
               <span className="linha-principal">
-                <strong>Histórico</strong>
-                <span>Todos os treinos, série por série</span>
+                <strong>{s.ficha_nome ?? 'Treino livre'}</strong>
+                <span>
+                  {quando(s.iniciada_em)} · rodada {s.rodada ?? '—'}
+                  {s.concluida_em
+                    ? ` · ${duracao(new Date(s.concluida_em).getTime() - new Date(s.iniciada_em).getTime())}`
+                    : ' · em andamento'}
+                </span>
+              </span>
+              <span className="linha-valor">
+                {s.series}
+                <small>séries</small>
               </span>
               <IconeSeta className="seta" />
             </a>
-            <a className="linha-lista" href={rota(`/treino/exercicio/${academia.itens[0]?.exercicio_id ?? ''}`)}>
-              <IconeGrafico className="seta" />
-              <span className="linha-principal">
-                <strong>Progresso</strong>
-                <span>Carga, 1RM estimado e recordes</span>
-              </span>
-              <IconeSeta className="seta" />
-            </a>
-            <a className="linha-lista" href={rota('/treino/exportar')}>
-              <IconeDownload className="seta" />
-              <span className="linha-principal">
-                <strong>Exportar</strong>
-                <span>CSV, XLSX ou JSON para análise</span>
-              </span>
-              <IconeSeta className="seta" />
-            </a>
-          </div>
+          ))}
+          {recentes.length === 0 && <p className="painel-corpo discreto">Nenhum treino registrado ainda.</p>}
         </div>
+        {recentes.length > 0 && <p className="discreto">Toque num treino para corrigir as séries ou apagá-lo.</p>}
       </section>
+
+      <nav className="ferramentas" aria-label="Ferramentas do treino">
+        <a className="ferramenta" href={rota('/treino/historico')}>
+          <IconeRelogio />
+          Histórico
+        </a>
+        <a className="ferramenta" href={rota(`/treino/exercicio/${academia.itens[0]?.exercicio_id ?? ''}`)}>
+          <IconeGrafico />
+          Progresso
+        </a>
+        <a className="ferramenta" href={rota('/treino/exportar')}>
+          <IconeDownload />
+          Exportar
+        </a>
+      </nav>
 
       {plano.regras.length > 0 && (
         <details className="painel painel-corpo">

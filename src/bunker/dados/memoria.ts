@@ -9,7 +9,11 @@ import type {
   Exercicio,
   Ficha,
   Item,
+  Arquivo,
+  Evolucao,
   MetasCorpo,
+  Paciente,
+  Nota,
   PesoCorporal,
   Plano,
   RegistroDiario,
@@ -33,6 +37,11 @@ type Banco = {
   metas: MetasCorpo | null
   categorias: CategoriaDiario[]
   registros: RegistroDiario[]
+  notas: Nota[]
+  pacientes: Paciente[]
+  evolucoes: Omit<Evolucao, 'arquivos'>[]
+  arquivos: Arquivo[]
+  blobs: Record<string, string>
 }
 
 function vazio(): Banco {
@@ -47,6 +56,11 @@ function vazio(): Banco {
     metas: null,
     categorias: [],
     registros: [],
+    notas: [],
+    pacientes: [],
+    evolucoes: [],
+    arquivos: [],
+    blobs: {},
   }
 }
 
@@ -184,6 +198,36 @@ function semearHistoricoFicticio(b: Banco) {
   r(0, 'Exemplo de registro', 'Texto fictício do modo demonstração. Nada aqui é real nem é salvo.', 'Reflexão', 4, ['demo'])
   r(2, null, 'Outro registro fictício, curto, como um pensamento rápido.', 'Ideia', 3, [])
   r(5, 'Aprendizado de exemplo', 'Registros longos também cabem aqui, com quantos parágrafos forem necessários.\n\nSegundo parágrafo.', 'Aprendizado', 5, ['estudo'])
+  r(30, null, 'Exemplo fictício: lembrança de um mês atrás, para ver o cartão "Há cerca de um mês".', 'Neutro', 2, ['exemplo'])
+  // Pacientes fictícios (nomes inventados).
+  const diaIso = (dias: number) => {
+    const d = new Date(hoje)
+    d.setDate(hoje.getDate() - dias)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  const pac = (nome: string, nasc: string, diag: string, eventos: [number, Evolucao['tipo'], string][]) => {
+    const pid = id()
+    const agora = new Date().toISOString()
+    b.pacientes.push({
+      id: pid,
+      nome,
+      nascimento: nasc,
+      documento: '000.000.000-00',
+      telefone: '(41) 99999-0000',
+      diagnostico: diag,
+      observacoes: null,
+      arquivado: false,
+      criado_em: agora,
+      atualizado_em: agora,
+    })
+    for (const [dias, tipo, texto] of eventos)
+      b.evolucoes.push({ id: id(), paciente_id: pid, data: diaIso(dias), tipo, texto, criado_em: agora })
+  }
+  pac('Paciente Exemplo Um', '1978-03-14', 'Fratura do rádio distal D · placa volar', [
+    [23, 'cirurgia', 'Exemplo fictício de descrição cirúrgica.'],
+    [9, 'retorno', 'Exemplo fictício: ferida limpa, retirada de pontos.'],
+  ])
+  pac('Paciente Exemplo Dois', '1991-11-02', 'Lesão do LCA E', [[2, 'consulta', 'Exemplo fictício de consulta.']])
 }
 
 export function repositorioMemoria(): Repositorio {
@@ -335,6 +379,128 @@ export function repositorioMemoria(): Repositorio {
     },
     async apagarRegistro(rid) {
       b.registros = b.registros.filter((x) => x.id !== rid)
+    },
+    async notas() {
+      return [...b.notas].sort((a, c) => a.ordem - c.ordem).map((x) => ({ ...x }))
+    },
+    async criarNota(titulo, ordem, tipo = 'texto') {
+      const nova: Nota = { id: id(), titulo, tipo, conteudo: '', ordem, atualizado_em: new Date().toISOString() }
+      b.notas.push(nova)
+      return { ...nova }
+    },
+    async salvarNota(nid, campos) {
+      await espera()
+      const n = b.notas.find((x) => x.id === nid)!
+      Object.assign(n, campos, { atualizado_em: new Date().toISOString() })
+      return { ...n }
+    },
+    async apagarNota(nid) {
+      b.notas = b.notas.filter((x) => x.id !== nid)
+    },
+    async pacientes() {
+      return b.pacientes
+        .filter((p) => !p.arquivado)
+        .sort((a, c) => a.nome.localeCompare(c.nome))
+        .map((p) => {
+          const ev = b.evolucoes.filter((e) => e.paciente_id === p.id)
+          const datas = ev.map((e) => e.data).sort()
+          const cir = ev.filter((e) => e.tipo === 'cirurgia').map((e) => e.data).sort()
+          return { ...p, ultima_data: datas.at(-1) ?? null, cirurgia_data: cir.at(-1) ?? null, registros: ev.length }
+        })
+    },
+    async paciente(pid) {
+      return b.pacientes.find((p) => p.id === pid) ?? null
+    },
+    async salvarPaciente(campos, pid) {
+      await espera()
+      const agora = new Date().toISOString()
+      if (pid) {
+        const p = b.pacientes.find((x) => x.id === pid)!
+        Object.assign(p, campos, { atualizado_em: agora })
+        return { ...p }
+      }
+      const novo: Paciente = {
+        id: id(),
+        nome: '',
+        nascimento: null,
+        documento: null,
+        telefone: null,
+        diagnostico: null,
+        observacoes: null,
+        arquivado: false,
+        criado_em: agora,
+        atualizado_em: agora,
+        ...campos,
+      }
+      b.pacientes.push(novo)
+      return { ...novo }
+    },
+    async apagarPaciente(pid) {
+      b.pacientes = b.pacientes.filter((p) => p.id !== pid)
+      b.evolucoes = b.evolucoes.filter((e) => e.paciente_id !== pid)
+      b.arquivos = b.arquivos.filter((a) => a.paciente_id !== pid)
+    },
+    async evolucoes(pid) {
+      return b.evolucoes
+        .filter((e) => e.paciente_id === pid)
+        .sort((a, c) => c.data.localeCompare(a.data) || c.criado_em.localeCompare(a.criado_em))
+        .map((e) => ({ ...e, arquivos: b.arquivos.filter((a) => a.evolucao_id === e.id) }))
+    },
+    async salvarEvolucao(campos, eid) {
+      await espera()
+      if (eid) {
+        const e = b.evolucoes.find((x) => x.id === eid)!
+        Object.assign(e, campos)
+        return { ...e, arquivos: b.arquivos.filter((a) => a.evolucao_id === e.id) }
+      }
+      const nova = {
+        id: id(),
+        paciente_id: '',
+        data: new Date().toISOString().slice(0, 10),
+        tipo: 'evolucao' as const,
+        texto: '',
+        criado_em: new Date().toISOString(),
+        ...campos,
+      }
+      b.evolucoes.push(nova)
+      return { ...nova, arquivos: [] }
+    },
+    async apagarEvolucao(e) {
+      b.evolucoes = b.evolucoes.filter((x) => x.id !== e.id)
+      b.arquivos = b.arquivos.filter((a) => a.evolucao_id !== e.id)
+    },
+    async enviarArquivo(pid, eid, envio) {
+      await espera()
+      const caminho = `demo/${pid}/${id()}`
+      b.blobs[caminho] = URL.createObjectURL(envio.principal)
+      let miniatura: string | null = null
+      if (envio.miniatura) {
+        miniatura = caminho + '_mini'
+        b.blobs[miniatura] = URL.createObjectURL(envio.miniatura)
+      }
+      const a: Arquivo = {
+        id: id(),
+        paciente_id: pid,
+        evolucao_id: eid,
+        caminho,
+        miniatura,
+        tipo: envio.tipo,
+        bytes: envio.principal.size,
+        largura: envio.largura,
+        altura: envio.altura,
+        legenda: null,
+        criado_em: new Date().toISOString(),
+      }
+      b.arquivos.push(a)
+      return a
+    },
+    async apagarArquivo(a) {
+      b.arquivos = b.arquivos.filter((x) => x.id !== a.id)
+    },
+    async links(caminhos) {
+      const out: Record<string, string> = {}
+      for (const c of caminhos) if (b.blobs[c]) out[c] = b.blobs[c]
+      return out
     },
   }
 }

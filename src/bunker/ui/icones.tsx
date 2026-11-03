@@ -104,3 +104,45 @@ export const IconeSair = (p: P) => (
     <path d="M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h9" />
   </svg>
 )
+export const IconeCopiar = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+    <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
+  </svg>
+)
+export const IconeReticencias = (p: P) => (
+  <svg {...base} {...p}>
+    <circle cx="6" cy="12" r="1.2" fill="currentColor" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+    <circle cx="18" cy="12" r="1.2" fill="currentColor" />
+  </svg>
+)
+export const IconeNotas = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M5 4.5h14v15H5z" />
+    <path d="M8.5 9h7M8.5 12.5h7M8.5 16h4" />
+  </svg>
+)
+export const IconePacientes = (p: P) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="8" r="3.2" />
+    <path d="M5.5 19.5c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5" />
+  </svg>
+)
+export const IconeCamera = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2h5.6l1.5 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
+    <circle cx="12" cy="12.8" r="3.3" />
+  </svg>
+)
+export const IconeAparelho = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="7" y="3.5" width="10" height="17" rx="2.2" />
+    <path d="M11 17.5h2" />
+  </svg>
+)
+export const IconeTelefone = (p: P) => (
+  <svg {...base} {...p}>
+    <path d="M6.5 4.5h3l1.5 4-2 1.3a10 10 0 0 0 5.2 5.2l1.3-2 4 1.5v3a1.5 1.5 0 0 1-1.6 1.5C11.6 18.6 5.4 12.4 5 6.1A1.5 1.5 0 0 1 6.5 4.5z" />
+  </svg>
+)

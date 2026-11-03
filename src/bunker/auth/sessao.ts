@@ -6,13 +6,24 @@ export type EstadoAcesso =
   | { etapa: 'carregando' }
   | { etapa: 'sem-config' }
   | { etapa: 'fora' }
-  | { etapa: 'cadastrar-mfa'; email: string }
-  | { etapa: 'verificar-mfa'; email: string; fatorId: string }
   | { etapa: 'dentro'; email: string }
 
+/** O bunker tem um único dono: o e-mail já vem preenchido e a tela pede só a senha. */
+export const EMAIL_DONO = 'talesroberto23@gmail.com'
+const CHAVE_EMAIL = 'bunker-email'
+
+export function emailLembrado(): string {
+  try {
+    return localStorage.getItem(CHAVE_EMAIL) || EMAIL_DONO
+  } catch {
+    return EMAIL_DONO
+  }
+}
+
 /**
- * Estado do acesso ao bunker. "Dentro" exige sessão com aal2 (senha + autenticador).
- * Isto só decide o que a tela mostra: quem realmente barra o acesso aos dados é a RLS.
+ * Estado do acesso ao bunker: com sessão, está dentro (só senha, sem segundo fator).
+ * A sessão fica salva no aparelho e se renova sozinha; a senha só é pedida de novo depois de sair.
+ * Quem realmente barra o acesso aos dados é a RLS.
  */
 export function useAcesso() {
   const [estado, setEstado] = useState<EstadoAcesso>(
@@ -25,17 +36,9 @@ export function useAcesso() {
 
   const reavaliar = useCallback(async () => {
     if (modoDemo || !supabaseConfigurado) return
-    const sb = supabase()
-    const { data: s } = await sb.auth.getSession()
-    if (!s.session) return setEstado({ etapa: 'fora' })
-    const email = s.session.user.email ?? ''
-    const { data: nivel, error } = await sb.auth.mfa.getAuthenticatorAssuranceLevel()
-    if (error) return setEstado({ etapa: 'fora' })
-    if (nivel.currentLevel === 'aal2') return setEstado({ etapa: 'dentro', email })
-    const { data: fatores } = await sb.auth.mfa.listFactors()
-    const verificado = fatores?.totp.find((f) => f.status === 'verified')
-    if (verificado) return setEstado({ etapa: 'verificar-mfa', email, fatorId: verificado.id })
-    setEstado({ etapa: 'cadastrar-mfa', email })
+    const { data } = await supabase().auth.getSession()
+    if (!data.session) return setEstado({ etapa: 'fora' })
+    setEstado({ etapa: 'dentro', email: data.session.user.email ?? '' })
   }, [])
 
   useEffect(() => {
@@ -51,34 +54,118 @@ export function useAcesso() {
   return { estado, reavaliar }
 }
 
+/** Traduz o erro do Supabase para uma frase que diz o que de fato aconteceu. */
+function motivo(error: { status?: number; code?: string; message: string }): string {
+  if (error.status === 429 || error.code === 'over_request_rate_limit')
+    return 'Muitas tentativas. Espere alguns minutos e tente de novo.'
+  if (error.code === 'invalid_credentials') return 'Senha incorreta.'
+  if (error.code === 'email_not_confirmed') return 'O e-mail ainda não foi confirmado no Supabase.'
+  if (error.code === 'user_banned') return 'Este usuário está bloqueado no Supabase.'
+  if (!error.status || error.message.toLowerCase().includes('fetch'))
+    return 'Sem conexão com o banco. Confira a internet e tente de novo.'
+  return `O Supabase recusou o acesso: ${error.message}`
+}
+
 export async function entrar(email: string, senha: string) {
-  const { error } = await supabase().auth.signInWithPassword({ email: email.trim(), password: senha })
-  if (error) {
-    // Mensagem única: não revela se o e-mail existe.
-    throw new Error(
-      error.status === 429 ? 'Muitas tentativas. Espere alguns minutos e tente de novo.' : 'E-mail ou senha incorretos.',
-    )
+  const limpo = email.trim().toLowerCase()
+  const { error } = await supabase().auth.signInWithPassword({ email: limpo, password: senha })
+  if (error) throw new Error(motivo(error))
+  try {
+    localStorage.setItem(CHAVE_EMAIL, limpo)
+  } catch {
+    /* navegador sem armazenamento: o e-mail padrão continua valendo */
   }
 }
 
-export async function iniciarCadastroMfa() {
-  const sb = supabase()
-  // Remove cadastros que ficaram pela metade (QR gerado e nunca confirmado).
-  const { data: fatores } = await sb.auth.mfa.listFactors()
-  for (const f of fatores?.all ?? []) {
-    if (f.status === 'unverified') await sb.auth.mfa.unenroll({ factorId: f.id })
-  }
-  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Bunker ${new Date().toISOString().slice(0, 10)}` })
-  if (error) throw new Error('Não foi possível gerar o código do autenticador. ' + error.message)
-  return { fatorId: data.id, qr: data.totp.qr_code, segredo: data.totp.secret }
-}
-
-export async function confirmarCodigo(fatorId: string, codigo: string) {
-  const { error } = await supabase().auth.mfa.challengeAndVerify({ factorId: fatorId, code: codigo.replace(/\D/g, '') })
-  if (error) throw new Error('Código inválido ou expirado. Confira o relógio do celular e tente o código atual.')
+export async function trocarSenha(nova: string) {
+  if (modoDemo) return
+  const { error } = await supabase().auth.updateUser({ password: nova })
+  if (!error) return
+  if (error.code === 'weak_password')
+    throw new Error('Senha fraca: use pelo menos 14 caracteres, com maiúscula, minúscula, número e símbolo.')
+  if (error.code === 'same_password') throw new Error('A senha nova é igual à atual.')
+  throw new Error(motivo(error))
 }
 
 export async function sair(escopo: 'local' | 'global' | 'others' = 'local') {
   if (modoDemo) return location.reload()
-  await supabase().auth.signOut({ scope: escopo })
+  const { error } = await supabase().auth.signOut({ scope: escopo })
+  if (error) throw new Error(motivo(error))
+}
+
+// ── Aparelhos conectados ─────────────────────────────────────────────────
+
+export type Aparelho = {
+  id: string
+  criada_em: string
+  ultimo_uso: string
+  navegador: string
+  ip: string
+  atual: boolean
+}
+
+export async function aparelhos(): Promise<Aparelho[]> {
+  if (modoDemo) {
+    const agora = Date.now()
+    return [
+      {
+        id: 'a',
+        criada_em: new Date(agora - 3 * 864e5).toISOString(),
+        ultimo_uso: new Date(agora).toISOString(),
+        navegador: navigator.userAgent,
+        ip: '127.0.0.1',
+        atual: true,
+      },
+      {
+        id: 'b',
+        criada_em: new Date(agora - 20 * 864e5).toISOString(),
+        ultimo_uso: new Date(agora - 2 * 864e5).toISOString(),
+        navegador: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile Safari/604.1',
+        ip: '177.92.10.4',
+        atual: false,
+      },
+    ]
+  }
+  const { data, error } = await supabase().rpc('bunker_aparelhos')
+  if (error) throw new Error(error.message)
+  return data as Aparelho[]
+}
+
+export async function desconectar(id: string) {
+  if (modoDemo) return
+  const { error } = await supabase().rpc('bunker_desconectar', { aparelho: id })
+  if (error) throw new Error(error.message)
+}
+
+/** "iPhone · Safari", "Mac · Chrome"… a partir do user agent guardado pelo Supabase. */
+export function nomeDoAparelho(ua: string): { aparelho: string; navegador: string } {
+  const aparelho = /iPhone/.test(ua)
+    ? 'iPhone'
+    : /iPad/.test(ua)
+      ? 'iPad'
+      : /Android/.test(ua)
+        ? /Mobile/.test(ua)
+          ? 'Celular Android'
+          : 'Tablet Android'
+        : /Macintosh|Mac OS X/.test(ua)
+          ? 'Mac'
+          : /Windows/.test(ua)
+            ? 'Computador Windows'
+            : /Linux|CrOS/.test(ua)
+              ? 'Computador Linux'
+              : 'Aparelho desconhecido'
+  const navegador = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\//.test(ua)
+      ? 'Opera'
+      : /Firefox|FxiOS/.test(ua)
+        ? 'Firefox'
+        : /CriOS|Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Safari/.test(ua)
+            ? 'Safari'
+            : /AppleWebKit/.test(ua)
+              ? 'App da Tela de Início'
+              : ''
+  return { aparelho, navegador }
 }
