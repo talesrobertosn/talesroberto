@@ -3,6 +3,7 @@ import type { Academia, Ficha, Sessao } from '../dados/tipos'
 import { proximoPasso, type ProximoPasso, type RodadaPlano } from '../../dominio/rodada'
 import { lerPrescricao } from '../../dominio/prescricao'
 import { ir } from '../app/rota'
+import { iniciarModoAcademia } from '../auth/Bloqueio'
 
 export type PainelTreino = {
   academia: Academia
@@ -41,6 +42,7 @@ export function seriesDaFicha(academia: Academia, fichaId: string) {
 
 export async function comecarTreino(academia: Academia, ficha: Ficha, rodada: number) {
   const s = await repo.abrirSessao({ plano_id: academia.plano?.id ?? null, ficha_id: ficha.id, ficha_nome: ficha.nome, rodada })
+  iniciarModoAcademia()
   ir(`/treino/sessao/${s.id}`)
 }
 

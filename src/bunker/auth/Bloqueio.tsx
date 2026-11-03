@@ -43,14 +43,78 @@ const marcarUso = () => {
   }
 }
 
-/** Treino em andamento na tela: não bloqueia (entre uma série e outra ninguém toca no celular). */
-const treinando = () => /^#\/treino\/sessao\//.test(location.hash) && !document.querySelector('[data-treino-encerrado]')
+// ── Modo academia ────────────────────────────────────────────────────────
+// Começou um treino: 1 hora sem pedir senha, em qualquer tela (entre uma série e outra ninguém
+// toca no celular). Dá para estender; nunca passa de 2 h à frente. Concluir ou apagar o treino encerra.
+
+const CHAVE_ACADEMIA = 'bunker-modo-academia-ate'
+const EVENTO_ACADEMIA = 'bunker-modo-academia'
+export const ACADEMIA_PADRAO_MIN = 60
+const ACADEMIA_MAXIMO_MIN = 120
+
+export function modoAcademiaAte(): number {
+  try {
+    const v = Number(localStorage.getItem(CHAVE_ACADEMIA) ?? 0)
+    return v > Date.now() ? v : 0
+  } catch {
+    return 0
+  }
+}
+
+function gravarAcademia(ate: number) {
+  try {
+    if (ate > 0) localStorage.setItem(CHAVE_ACADEMIA, String(ate))
+    else localStorage.removeItem(CHAVE_ACADEMIA)
+  } catch {
+    /* sem armazenamento local */
+  }
+  dispatchEvent(new Event(EVENTO_ACADEMIA))
+}
+
+/** Liga o modo academia por `min` minutos; se já estiver ligado, não encurta. */
+export function iniciarModoAcademia(min = ACADEMIA_PADRAO_MIN) {
+  gravarAcademia(Math.max(modoAcademiaAte(), Date.now() + min * 60_000))
+  marcarUso()
+}
+
+export function estenderModoAcademia(min: number) {
+  const base = Math.max(modoAcademiaAte(), Date.now())
+  gravarAcademia(Math.min(base + min * 60_000, Date.now() + ACADEMIA_MAXIMO_MIN * 60_000))
+  marcarUso()
+}
+
+export function encerrarModoAcademia() {
+  gravarAcademia(0)
+  marcarUso()
+}
+
+/** Fim do modo academia (0 = desligado), atualizado a cada 15 s e quando muda em outra aba. */
+export function useModoAcademia() {
+  const [ate, setAte] = useState(modoAcademiaAte)
+  const [, setTique] = useState(0)
+  useEffect(() => {
+    const ler = () => setAte(modoAcademiaAte())
+    const t = setInterval(() => {
+      ler()
+      setTique((x) => x + 1)
+    }, 15_000)
+    addEventListener(EVENTO_ACADEMIA, ler)
+    addEventListener('storage', ler)
+    return () => {
+      clearInterval(t)
+      removeEventListener(EVENTO_ACADEMIA, ler)
+      removeEventListener('storage', ler)
+    }
+  }, [])
+  return ate > Date.now() ? ate : 0
+}
 
 export function useBloqueio(ativo: boolean) {
   const [bloqueado, setBloqueado] = useState(() => {
     // Demonstração: só bloqueia com ?bloqueado no endereço, para revisar a tela.
     if (modoDemo) return new URLSearchParams(location.search).has('bloqueado')
     if (!ativo) return false
+    if (modoAcademiaAte()) return false
     const min = minutosBloqueio()
     const ultimo = lerUltimoUso()
     return min > 0 && ultimo > 0 && Date.now() - ultimo > min * 60_000
@@ -71,7 +135,7 @@ export function useBloqueio(ativo: boolean) {
     const conferir = () => {
       const min = minutosBloqueio()
       if (min <= 0 || bloqueado) return
-      if (treinando()) return marcarUso()
+      if (modoAcademiaAte()) return marcarUso()
       if (Date.now() - lerUltimoUso() > min * 60_000) setBloqueado(true)
     }
     const aoVoltar = () => document.visibilityState === 'visible' && conferir()

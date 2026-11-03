@@ -50,8 +50,8 @@ export function Ajustes({ email }: { email: string }) {
         <h2 className="secao-titulo">Bloqueio automático</h2>
         <div className="painel painel-corpo pilha">
           <p className="discreto">
-            Sem uso por esse tempo, o site pede a senha de novo (como o bloqueio do WhatsApp). Durante um treino em andamento ele não
-            trava.
+            Sem uso por esse tempo, o site pede a senha de novo (como o bloqueio do WhatsApp). Ao começar um treino, entra o{' '}
+            <b>modo academia</b>: 1 hora sem pedir senha, em qualquer tela, com um contador no topo (dá para estender ou encerrar).
           </p>
           <div className="segmentado segmentado-largo" role="group" aria-label="Bloquear depois de">
             {OPCOES_BLOQUEIO.map((m) => (

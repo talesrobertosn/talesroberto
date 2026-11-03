@@ -13,6 +13,7 @@ import {
   IconeTreino,
 } from '../ui/icones'
 import { rota } from './rota'
+import { PilulaAcademia } from './PilulaAcademia'
 
 // Computador: tudo na lateral. Celular: as quatro telas do dia a dia + "Mais" (o resto).
 const ITENS = [
@@ -53,6 +54,7 @@ export function Casca({ atual, children }: { atual: string; children: ReactNode 
           ))}
         </nav>
         <div className="lateral-rodape">
+          <PilulaAcademia />
           <a className="lateral-item" href={rota('/ajustes')} aria-current={atual === '/ajustes' ? 'page' : undefined}>
             <IconeAjustes /> Ajustes
           </a>
@@ -66,6 +68,7 @@ export function Casca({ atual, children }: { atual: string; children: ReactNode 
               TR
             </span>
           </a>
+          <PilulaAcademia />
           <a
             className="botao botao-fantasma botao-icone"
             href={rota('/ajustes')}
