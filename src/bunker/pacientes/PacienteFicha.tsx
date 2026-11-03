@@ -28,6 +28,7 @@ import {
   tamanhoLegivel,
 } from './util'
 import { Parabens } from './Parabens'
+import { BotaoDitado, juntarDitado } from '../ui/Ditado'
 
 async function carregar(id: string) {
   const [paciente, evolucoes] = await Promise.all([repo.paciente(id), repo.evolucoes(id)])
@@ -674,6 +675,7 @@ function Compor({
             onChange={(e) => setTexto(e.target.value)}
           />
         </label>
+        <BotaoDitado rotulo="Ditar evolução" aoTexto={(t) => setTexto((atual) => juntarDitado(atual, t))} />
 
         <div className="galeria">
           {arquivos.map((_, i) => (

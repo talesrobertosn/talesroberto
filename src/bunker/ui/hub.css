@@ -1975,3 +1975,83 @@ mark {
   justify-self: start;
   white-space: normal;
 }
+
+/* Bloqueio por inatividade */
+.bloqueio {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: var(--e-5) var(--e-4) calc(var(--e-5) + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(90% 60% at 50% 0%, var(--superficie) 0%, transparent 70%),
+    var(--papel);
+  animation: aparecer 160ms ease both;
+}
+
+.bloqueio-cadeado svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Ditado por voz */
+.ditado {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ditado-botao[data-ouvindo='true'] {
+  background: var(--perigo);
+  border-color: var(--perigo);
+  color: #fff;
+  animation: pulsar 1.1s ease-in-out infinite;
+}
+
+.ditado-parcial {
+  font-size: 13px;
+  color: var(--tinta-3);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.ditado-erro {
+  font-size: 12.5px;
+  color: var(--perigo);
+}
+
+.ditado-dica {
+  font-size: 12px;
+}
+
+/* Gratidão */
+.gratidao-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gratidao-numero {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--latao-suave);
+  color: var(--latao);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.gratidao-registro {
+  cursor: default;
+  white-space: pre-wrap;
+}
+
+.diario-abas {
+  margin-top: calc(-1 * var(--e-2));
+}

@@ -224,7 +224,7 @@ function Sessao_({ dados }: { dados: Dados }) {
   }
 
   return (
-    <div className="pagina pagina-treino" onPointerDown={prepararSom}>
+    <div className="pagina pagina-treino" onPointerDown={prepararSom} data-treino-encerrado={encerrado || undefined}>
       <div className="sessao-barra">
         <Voltar para={rota('/treino')}>Treino</Voltar>
         <span className="espaco" />

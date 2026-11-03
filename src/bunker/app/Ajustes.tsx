@@ -5,9 +5,11 @@ import { Carregando, Falha, Folha, useAviso, useDados } from '../ui/componentes'
 import { IconeAparelho, IconeSair } from '../ui/icones'
 import { quando } from '../ui/formato'
 import { aplicarTema, temaSalvo, type Tema } from './tema'
+import { OPCOES_BLOQUEIO, definirMinutosBloqueio, minutosBloqueio } from '../auth/Bloqueio'
 
 export function Ajustes({ email }: { email: string }) {
   const [tema, setTema] = useState<Tema>(temaSalvo())
+  const [bloqueio, setBloqueio] = useState(minutosBloqueio())
 
   return (
     <div className="pagina">
@@ -38,6 +40,30 @@ export function Ajustes({ email }: { email: string }) {
                 }}
               >
                 {r}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="secao">
+        <h2 className="secao-titulo">Bloqueio automático</h2>
+        <div className="painel painel-corpo pilha">
+          <p className="discreto">
+            Sem uso por esse tempo, o site pede a senha de novo (como o bloqueio do WhatsApp). Durante um treino em andamento ele não
+            trava.
+          </p>
+          <div className="segmentado segmentado-largo" role="group" aria-label="Bloquear depois de">
+            {OPCOES_BLOQUEIO.map((m) => (
+              <button
+                key={m}
+                aria-pressed={bloqueio === m}
+                onClick={() => {
+                  definirMinutosBloqueio(m)
+                  setBloqueio(m)
+                }}
+              >
+                {m === 0 ? 'Nunca' : `${m} min`}
               </button>
             ))}
           </div>
