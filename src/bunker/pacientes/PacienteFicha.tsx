@@ -6,7 +6,16 @@ import { IconeCamera, IconeCopiar, IconeLixo, IconeMais, IconeReticencias, Icone
 import { hojeLocal, quando } from '../ui/formato'
 import type { Arquivo, Evolucao, Paciente, TipoEvolucao } from '../dados/tipos'
 import { iniciais } from './Pacientes'
-import { TIPOS, dataBr, diasDesde, idade, linkWhatsapp, posOperatorio, prepararArquivo, rotuloTipo, soDigitos, tamanhoLegivel } from './util'
+import { SUBAREAS, lembrarResidencia, residenciaPadrao } from '../cirurgias/Cirurgias'
+import type { SubareaCirurgia } from '../dados/tipos'
+import {
+  CIDADE_PADRAO,
+  cidadeDoHospital,
+  hospitaisConhecidos,
+  lembrarHospital,
+  linhaAtendimento,
+  TIPOS,
+  dataBr, diasDesde, idade, linkWhatsapp, posOperatorio, prepararArquivo, rotuloTipo, soDigitos, tamanhoLegivel } from './util'
 
 async function carregar(id: string) {
   const [paciente, evolucoes] = await Promise.all([repo.paciente(id), repo.evolucoes(id)])
@@ -290,6 +299,7 @@ function ItemEvolucao({
           <IconeReticencias />
         </button>
       </div>
+      {linhaAtendimento(e) && <p className="evolucao-local">{linhaAtendimento(e)}</p>}
       {e.texto && <p className="texto-livre">{e.texto}</p>}
       {e.arquivos.length > 0 && (
         <div className="galeria">
@@ -317,6 +327,25 @@ function Compor({
   const [tipo, setTipo] = useState<TipoEvolucao>(ev?.tipo ?? inicial.tipo ?? 'evolucao')
   const [data, setData] = useState(ev?.data ?? hojeLocal())
   const [texto, setTexto] = useState(ev?.texto ?? '')
+  const [hospital, setHospital] = useState(ev?.hospital ?? '')
+  const [cidade, setCidade] = useState(ev?.cidade ?? CIDADE_PADRAO)
+  const [codigo, setCodigo] = useState(ev?.codigo_atendimento ?? '')
+  const [cidadeTocada, setCidadeTocada] = useState(Boolean(ev?.cidade))
+  const hospitais = Object.keys(hospitaisConhecidos())
+  const [subarea, setSubarea] = useState<SubareaCirurgia>('trauma')
+  const [residencia, setResidencia] = useState(residenciaPadrao())
+  // Evolução de cirurgia já salva: traz a subárea e a marca de residência do livro de cirurgias.
+  useEffect(() => {
+    if (!ev || ev.tipo !== 'cirurgia') return
+    repo.cirurgiaDaEvolucao(ev.id).then(
+      (c) => {
+        if (!c) return
+        setSubarea(c.subarea)
+        setResidencia(c.residencia)
+      },
+      () => {},
+    )
+  }, [ev])
   const [arquivos, setArquivos] = useState<File[]>(inicial.arquivos ?? [])
   const [previas, setPrevias] = useState<string[]>([])
   const [progresso, setProgresso] = useState<string | null>(null)
@@ -336,7 +365,33 @@ function Compor({
     setErro(null)
     try {
       setProgresso('Salvando…')
-      const salva = await repo.salvarEvolucao({ paciente_id: paciente.id, tipo, data, texto: texto.trim() }, ev?.id)
+      const campos = {
+        paciente_id: paciente.id,
+        tipo,
+        data,
+        texto: texto.trim(),
+        hospital: hospital.trim() || null,
+        cidade: hospital.trim() || codigo.trim() ? cidade.trim() || CIDADE_PADRAO : null,
+        codigo_atendimento: codigo.trim() || null,
+      }
+      const salva = await repo.salvarEvolucao(campos, ev?.id)
+      lembrarHospital(campos.hospital, campos.cidade)
+      // Cirurgia entra (ou se atualiza) no livro de cirurgias; se deixou de ser cirurgia, sai dele.
+      if (tipo === 'cirurgia') {
+        await repo.salvarCirurgiaDaEvolucao({
+          evolucao_id: salva.id,
+          paciente_id: paciente.id,
+          data,
+          subarea,
+          residencia,
+          hospital: campos.hospital,
+          descricao: texto.trim().split('\n')[0].slice(0, 300) || paciente.diagnostico,
+        })
+        lembrarResidencia(residencia)
+      } else if (ev?.tipo === 'cirurgia') {
+        const antiga = await repo.cirurgiaDaEvolucao(salva.id)
+        if (antiga) await repo.apagarCirurgia(antiga.id)
+      }
       const falhas: string[] = []
       for (let i = 0; i < arquivos.length; i++) {
         setProgresso(`Enviando ${i + 1} de ${arquivos.length} (${tamanhoLegivel(arquivos[i].size)}, original)…`)
@@ -353,7 +408,7 @@ function Compor({
       setErro((err as Error).message)
       setProgresso(null)
     }
-  }, [arquivos, avisar, aoSalvar, data, ev, paciente.id, texto, tipo])
+  }, [arquivos, avisar, aoSalvar, data, ev, paciente, texto, tipo, hospital, cidade, codigo, subarea, residencia])
 
   const confirmarApagar = async () => {
     if (!ev) return
@@ -376,10 +431,80 @@ function Compor({
             </button>
           ))}
         </div>
-        <label className="campo">
-          <span className="campo-rotulo">Data</span>
-          <input className="entrada" type="date" value={data} max="2100-12-31" onChange={(e) => setData(e.target.value || hojeLocal())} />
-        </label>
+        {tipo === 'cirurgia' && (
+          <div className="pilha" style={{ gap: 8 }}>
+            <div className="fichas-opcao" role="group" aria-label="Subárea">
+              {SUBAREAS.map((x) => (
+                <button key={x.valor} type="button" className="pilula" aria-pressed={subarea === x.valor} onClick={() => setSubarea(x.valor)}>
+                  {x.rotulo}
+                </button>
+              ))}
+            </div>
+            <label className="caixa-marcar">
+              <input type="checkbox" checked={residencia} onChange={(e) => setResidencia(e.target.checked)} />
+              <span>
+                <strong>Cirurgia da residência médica</strong>
+                <small>Conta no livro de cirurgias da residência</small>
+              </span>
+            </label>
+          </div>
+        )}
+        <div className="grade-campos">
+          <label className="campo">
+            <span className="campo-rotulo">{tipo === 'cirurgia' ? 'Data da cirurgia' : 'Data'}</span>
+            <input className="entrada" type="date" value={data} max="2100-12-31" onChange={(e) => setData(e.target.value || hojeLocal())} />
+          </label>
+          <label className="campo">
+            <span className="campo-rotulo">Código de atendimento</span>
+            <input
+              className="entrada"
+              autoComplete="off"
+              autoCapitalize="characters"
+              maxLength={60}
+              placeholder="Ex.: 1234567"
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="grade-campos">
+          <label className="campo">
+            <span className="campo-rotulo">Hospital</span>
+            <input
+              className="entrada"
+              list="hospitais-usados"
+              autoComplete="off"
+              autoCapitalize="words"
+              maxLength={160}
+              placeholder="Onde foi atendido"
+              value={hospital}
+              onChange={(e) => {
+                setHospital(e.target.value)
+                const c = cidadeDoHospital(e.target.value)
+                if (c && !cidadeTocada) setCidade(c)
+              }}
+            />
+            <datalist id="hospitais-usados">
+              {hospitais.map((h) => (
+                <option key={h} value={h} />
+              ))}
+            </datalist>
+          </label>
+          <label className="campo">
+            <span className="campo-rotulo">Cidade</span>
+            <input
+              className="entrada"
+              autoComplete="off"
+              autoCapitalize="words"
+              maxLength={80}
+              value={cidade}
+              onChange={(e) => {
+                setCidade(e.target.value)
+                setCidadeTocada(true)
+              }}
+            />
+          </label>
+        </div>
         <label className="campo">
           <span className="campo-rotulo">Texto</span>
           <textarea

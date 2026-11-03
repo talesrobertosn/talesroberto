@@ -81,6 +81,7 @@ const TABELAS = [
   'pacientes',
   'paciente_evolucoes',
   'paciente_arquivos',
+  'cirurgias',
 ]
 
 beforeAll(async () => {
@@ -238,8 +239,9 @@ describe('RLS do bunker', () => {
       db.exec(`
         insert into public.pacientes (id, nome, nascimento, telefone)
           values ('66666666-6666-4666-8666-666666666666', 'Paciente Fictício', '1980-05-02', '41 99999-0000');
-        insert into public.paciente_evolucoes (id, paciente_id, tipo, texto)
-          values ('77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666', 'cirurgia', 'Placa volar');
+        insert into public.paciente_evolucoes (id, paciente_id, tipo, texto, hospital, cidade, codigo_atendimento)
+          values ('77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666', 'cirurgia', 'Placa volar',
+                  'Hospital Fictício', 'Curitiba', 'A-123');
         insert into public.paciente_arquivos (paciente_id, evolucao_id, caminho)
           values ('66666666-6666-4666-8666-666666666666', '77777777-7777-4777-8777-777777777777', 'x/y/z.jpg');
       `),
@@ -248,6 +250,15 @@ describe('RLS do bunker', () => {
       db.query<{ n: number }>('select count(*)::int as n from public.paciente_arquivos'),
     )
     expect(r.rows[0].n).toBe(1)
+    await como('authenticated', donoSoSenha, () =>
+      db.exec(`
+        insert into public.cirurgias (data, subarea, residencia, descricao) values ('2026-10-01', 'joelho', true, 'patela');
+        insert into public.cirurgias (subarea, evolucao_id, paciente_id)
+          values ('trauma', '77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666');
+      `),
+    )
+    const c = await como('authenticated', intruso2fa, () => db.query('select * from public.cirurgias'))
+    expect(c.rows).toHaveLength(0)
     const up = await como('authenticated', intruso2fa, () => db.query(`update public.pacientes set nome = 'invadido'`))
     expect(up.affectedRows ?? 0).toBe(0)
     await expect(

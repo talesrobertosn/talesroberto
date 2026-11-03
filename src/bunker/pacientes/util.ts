@@ -147,3 +147,41 @@ export async function prepararArquivo(arquivo: File): Promise<EnvioArquivo> {
     return base
   }
 }
+
+// ── Hospitais já usados: o nome sugere a cidade na próxima vez ───────────
+
+const CHAVE_HOSPITAIS = 'bunker-hospitais'
+export const CIDADE_PADRAO = 'Curitiba'
+
+export function hospitaisConhecidos(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_HOSPITAIS) ?? '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
+export function lembrarHospital(hospital: string | null, cidade: string | null) {
+  if (!hospital?.trim()) return
+  try {
+    const mapa = hospitaisConhecidos()
+    mapa[hospital.trim()] = cidade?.trim() || CIDADE_PADRAO
+    localStorage.setItem(CHAVE_HOSPITAIS, JSON.stringify(mapa))
+  } catch {
+    /* sem armazenamento local */
+  }
+}
+
+/** Cidade de um hospital já usado (ignora maiúsculas e acentos). */
+export function cidadeDoHospital(hospital: string): string | null {
+  const alvo = normalizar(hospital.trim())
+  const achado = Object.entries(hospitaisConhecidos()).find(([h]) => normalizar(h) === alvo)
+  return achado?.[1] ?? null
+}
+
+/** "Hospital X · Curitiba · Atend. 12345" */
+export function linhaAtendimento(e: { hospital: string | null; cidade: string | null; codigo_atendimento: string | null }) {
+  return [e.hospital, e.hospital || e.codigo_atendimento ? e.cidade : null, e.codigo_atendimento && `Atend. ${e.codigo_atendimento}`]
+    .filter(Boolean)
+    .join(' · ')
+}

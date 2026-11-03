@@ -3,6 +3,7 @@ import {
   IconeAjustes,
   IconeCorpo,
   IconeDiario,
+  IconeGrafico,
   IconeInicio,
   IconeNotas,
   IconePacientes,
@@ -17,12 +18,13 @@ const ITENS = [
   { para: '/pacientes', rotulo: 'Pacientes', Icone: IconePacientes },
   { para: '/treino', rotulo: 'Treino', Icone: IconeTreino },
   { para: '/notas', rotulo: 'Notas', Icone: IconeNotas },
+  { para: '/cirurgias', rotulo: 'Cirurgias', Icone: IconeGrafico },
   { para: '/corpo', rotulo: 'Corpo', Icone: IconeCorpo },
   { para: '/diario', rotulo: 'Diário', Icone: IconeDiario },
 ]
 
 const ABAS_CELULAR = [...ITENS.slice(0, 4), { para: '/mais', rotulo: 'Mais', Icone: IconeReticencias }]
-const DENTRO_DO_MAIS = ['/mais', '/corpo', '/diario', '/ajustes']
+const DENTRO_DO_MAIS = ['/mais', '/cirurgias', '/corpo', '/diario', '/ajustes']
 
 const ativo = (atual: string, para: string) => (para === '/' ? atual === '/' : atual === para || atual.startsWith(para + '/'))
 

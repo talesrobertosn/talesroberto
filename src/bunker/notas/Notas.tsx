@@ -1,39 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { repo } from '../dados/repo'
 import type { Nota } from '../dados/tipos'
 import { Carregando, Falha, Folha, useAviso } from '../ui/componentes'
 import { IconeCheck, IconeCopiar, IconeLixo, IconeMais, IconeNotas, IconeReticencias } from '../ui/icones'
+import { EditorRico } from './Editor'
+import { ehHtml, paraHtml, paraTextoPuro } from './rico'
 
-// Bloco de notas com abas, no espírito do Dontpad: abriu, escreveu, ficou salvo.
-// Cada tecla atualiza a tela na hora; o banco recebe o texto ~0,7 s depois da última tecla.
-// Enquanto não confirma, o texto fica também neste aparelho (rascunho), para nada se perder
-// se a internet da academia cair.
+// Notas com abas, no jeito das Notas do iPhone: abriu, escreveu, ficou salvo. Texto com
+// negrito, marca-texto, títulos, listas e checklist dentro da própria nota.
+// O banco recebe o texto ~0,7 s depois da última tecla. Enquanto não confirma, o texto fica
+// também neste aparelho (rascunho), para nada se perder se a internet da academia cair.
 
 const ESPERA_MS = 700
 const NOVA_TENTATIVA_MS = 4000
 const CHAVE_ABA = 'bunker-notas-aba'
 const CHAVE_RASCUNHO = 'bunker-notas-rascunho'
+const CHECKLIST_VAZIA = '<ul class="checklist"><li><br></li></ul>'
 
 type Situacao = 'salvo' | 'salvando' | 'pendente' | 'falhou'
 type Pendente = Partial<Pick<Nota, 'titulo' | 'conteudo' | 'ordem' | 'tipo'>>
-
-// ── Lista: uma linha por item, "[ ] texto" ou "[x] texto" ────────────────
-
-type ItemLista = { feito: boolean; texto: string }
-
-export function lerLista(conteudo: string): ItemLista[] {
-  return conteudo
-    .split('\n')
-    .filter((l) => l.trim())
-    .map((l) => {
-      const m = l.match(/^\s*(?:[-*•]\s*)?\[( |x|X)\]\s?(.*)$/)
-      return m ? { feito: m[1] !== ' ', texto: m[2] } : { feito: false, texto: l.replace(/^\s*[-*•]\s+/, '') }
-    })
-}
-
-export const escreverLista = (itens: ItemLista[]) => itens.map((i) => `[${i.feito ? 'x' : ' '}] ${i.texto}`).join('\n')
-
-const listaParaCopiar = (itens: ItemLista[]) => itens.map((i) => `${i.feito ? '✓' : '•'} ${i.texto}`).join('\n')
 
 function ler<T>(chave: string, padrao: T): T {
   try {
@@ -52,12 +37,23 @@ function gravar(chave: string, valor: unknown) {
   }
 }
 
-async function copiarTexto(texto: string) {
+/** Copia com formatação (para apps que aceitam) e em texto puro (WhatsApp, SMS). */
+async function copiarNota(html: string) {
+  const puro = paraTextoPuro(html)
   try {
-    await navigator.clipboard.writeText(texto)
+    if ('ClipboardItem' in window) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([puro], { type: 'text/plain' }),
+        }),
+      ])
+      return
+    }
+    await navigator.clipboard.writeText(puro)
   } catch {
     const t = document.createElement('textarea')
-    t.value = texto
+    t.value = puro
     t.setAttribute('readonly', '')
     t.style.position = 'fixed'
     t.style.opacity = '0'
@@ -68,22 +64,26 @@ async function copiarTexto(texto: string) {
   }
 }
 
+/** Nota guardada → HTML do editor (texto puro e listas antigas são convertidos). */
+const htmlDa = (n: Nota) => (ehHtml(n.conteudo) ? n.conteudo : paraHtml(n.conteudo, n.tipo))
+
 export function Notas() {
   const [notas, setNotas] = useState<Nota[] | null>(null)
   const [erro, setErro] = useState<unknown>(null)
   const [ativaId, setAtivaId] = useState<string | null>(() => ler<string | null>(CHAVE_ABA, null))
   const [situacao, setSituacao] = useState<Situacao>('salvo')
   const [opcoes, setOpcoes] = useState(false)
-  const [confirmarApagar, setConfirmarApagar] = useState(false)
+  const [confirmar, setConfirmar] = useState<'aba' | 'texto' | null>(null)
   const [nomeEdicao, setNomeEdicao] = useState('')
   const [criando, setCriando] = useState(false)
   const [nomeNova, setNomeNova] = useState('')
+  // Muda quando o conteúdo vem de fora (outro aparelho, "apagar tudo"): o editor recomeça com ele.
+  const [versao, setVersao] = useState(0)
   const avisar = useAviso()
 
   const pendentes = useRef(new Map<string, Pendente>())
   const relogio = useRef<number | undefined>(undefined)
   const salvandoAgora = useRef(false)
-  const area = useRef<HTMLTextAreaElement>(null)
 
   // ── Salvar ────────────────────────────────────────────────────────────
 
@@ -162,12 +162,18 @@ export function Notas() {
     const aoEsconder = () => document.visibilityState === 'hidden' && void descarregar()
     const aoVoltar = () => {
       // Voltou ao app: traz o que foi escrito em outro aparelho, se nada local estiver esperando.
-      if (document.visibilityState === 'visible' && pendentes.current.size === 0 && !salvandoAgora.current) {
-        repo.notas().then(
-          (lista) => lista.length && pendentes.current.size === 0 && setNotas(lista),
-          () => {},
-        )
-      }
+      if (document.visibilityState !== 'visible' || pendentes.current.size || salvandoAgora.current) return
+      repo.notas().then(
+        (lista) => {
+          if (!lista.length || pendentes.current.size) return
+          setNotas((atual) => {
+            const mudou = JSON.stringify(atual?.map((n) => [n.id, n.conteudo, n.titulo])) !== JSON.stringify(lista.map((n) => [n.id, n.conteudo, n.titulo]))
+            if (mudou) setVersao((v) => v + 1)
+            return mudou ? lista : atual
+          })
+        },
+        () => {},
+      )
     }
     document.addEventListener('visibilitychange', aoEsconder)
     document.addEventListener('visibilitychange', aoVoltar)
@@ -197,14 +203,6 @@ export function Notas() {
     if (ativa) gravar(CHAVE_ABA, ativa.id)
   }, [ativa])
 
-  // A área cresce com o texto: a página rola inteira, sem rolagem dentro de rolagem.
-  useLayoutEffect(() => {
-    const el = area.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight + 2}px`
-  }, [ativa?.conteudo, ativa?.id])
-
   if (erro != null && !notas) return <Falha erro={erro} tentar={() => void carregar()} />
   if (!notas || !ativa)
     return (
@@ -220,19 +218,27 @@ export function Notas() {
     agendar(id, campos)
   }
 
+  const abrirOpcoes = () => {
+    setNomeEdicao(ativa.titulo)
+    setConfirmar(null)
+    setOpcoes(true)
+  }
+
   const abrir = (id: string) => {
     if (id === ativa.id) return abrirOpcoes()
     void descarregar()
     setAtivaId(id)
   }
 
-  const novaAba = async (tipo: Nota['tipo']) => {
+  const novaAba = async (modelo: 'nota' | 'checklist') => {
     try {
       await descarregar()
       const ordem = Math.max(-1, ...notas.map((n) => n.ordem)) + 1
-      const titulo = nomeNova.trim().slice(0, 60) || (tipo === 'lista' ? 'Lista' : `Aba ${notas.length + 1}`)
-      const nova = await repo.criarNota(titulo, ordem, tipo)
-      setNotas((l) => l && [...l, nova])
+      const titulo = nomeNova.trim().slice(0, 60) || (modelo === 'checklist' ? 'Checklist' : `Nota ${notas.length + 1}`)
+      const nova = await repo.criarNota(titulo, ordem, 'texto')
+      const comConteudo = modelo === 'checklist' ? { ...nova, conteudo: CHECKLIST_VAZIA } : nova
+      if (modelo === 'checklist') agendar(nova.id, { conteudo: CHECKLIST_VAZIA })
+      setNotas((l) => l && [...l, comConteudo])
       setAtivaId(nova.id)
       setCriando(false)
       setNomeNova('')
@@ -241,26 +247,11 @@ export function Notas() {
     }
   }
 
-  const converter = () => {
-    if (ativa.tipo === 'lista') {
-      mudar(ativa.id, { tipo: 'texto', conteudo: lerLista(ativa.conteudo).map((i) => i.texto).join('\n') })
-    } else {
-      mudar(ativa.id, { tipo: 'lista', conteudo: escreverLista(lerLista(ativa.conteudo)) })
-    }
-    setOpcoes(false)
-  }
-
-  const abrirOpcoes = () => {
-    setNomeEdicao(ativa.titulo)
-    setConfirmarApagar(false)
-    setOpcoes(true)
-  }
-
   const fecharOpcoes = () => {
     const nome = nomeEdicao.trim().slice(0, 60)
     if (nome && nome !== ativa.titulo) mudar(ativa.id, { titulo: nome })
     setOpcoes(false)
-    setConfirmarApagar(false)
+    setConfirmar(null)
   }
 
   const mover = (direcao: -1 | 1) => {
@@ -275,7 +266,7 @@ export function Notas() {
     setNotas(ordenadas.map((n, k) => ({ ...n, ordem: k })))
   }
 
-  const apagar = async () => {
+  const apagarAba = async () => {
     try {
       pendentes.current.delete(ativa.id)
       guardarRascunho()
@@ -291,19 +282,41 @@ export function Notas() {
     }
   }
 
+  const apagarTexto = () => {
+    mudar(ativa.id, { conteudo: '', tipo: 'texto' })
+    setVersao((v) => v + 1)
+    setOpcoes(false)
+    setConfirmar(null)
+    avisar('Texto apagado')
+  }
+
+  const desmarcarTudo = () => {
+    const html = htmlDa(ativa).replace(/ data-feito="true"/g, '')
+    mudar(ativa.id, { conteudo: html })
+    setVersao((v) => v + 1)
+    setOpcoes(false)
+    avisar('Checklist desmarcada')
+  }
+
+  const tirarMarcados = () => {
+    const molde = document.createElement('div')
+    molde.innerHTML = htmlDa(ativa)
+    molde.querySelectorAll('ul.checklist > li[data-feito="true"]').forEach((li) => li.remove())
+    molde.querySelectorAll('ul.checklist').forEach((ul) => !ul.children.length && ul.remove())
+    mudar(ativa.id, { conteudo: molde.innerHTML })
+    setVersao((v) => v + 1)
+    setOpcoes(false)
+    avisar('Itens marcados removidos')
+  }
+
   const copiar = async () => {
-    if (ativa.tipo === 'lista') {
-      await copiarTexto(listaParaCopiar(lerLista(ativa.conteudo)))
-      return avisar('Lista copiada')
-    }
-    const el = area.current
-    const selecao = el && el.selectionStart !== el.selectionEnd ? el.value.slice(el.selectionStart, el.selectionEnd) : null
-    await copiarTexto(selecao ?? ativa.conteudo)
-    avisar(selecao ? 'Trecho copiado' : 'Aba copiada')
+    await copiarNota(htmlDa(ativa))
+    avisar('Nota copiada')
   }
 
   const ordenadas = [...notas].sort((a, b) => a.ordem - b.ordem)
   const posicao = ordenadas.findIndex((n) => n.id === ativa.id)
+  const temChecklist = /class="checklist"/.test(htmlDa(ativa))
   const rotuloSituacao = {
     salvo: 'Salvo',
     pendente: 'Salvando…',
@@ -323,12 +336,11 @@ export function Notas() {
             onClick={() => abrir(n.id)}
             title={n.id === ativa.id ? 'Toque de novo para renomear, mover ou apagar' : undefined}
           >
-            {n.tipo === 'lista' && <IconeCheck />}
             {n.titulo}
           </button>
         ))}
         <button className="notas-aba notas-aba-nova" onClick={() => setCriando(true)} aria-label="Nova aba">
-          <IconeMais />
+          <IconeMais /> Nova
         </button>
       </div>
 
@@ -346,26 +358,13 @@ export function Notas() {
             <IconeReticencias />
           </button>
         </div>
-        {ativa.tipo === 'lista' ? (
-          <Checklist
-            key={ativa.id}
-            itens={lerLista(ativa.conteudo)}
-            aoMudar={(itens) => mudar(ativa.id, { conteudo: escreverLista(itens) })}
-          />
-        ) : (
-          <textarea
-            ref={area}
-            key={ativa.id}
-            className="notas-texto"
-            aria-label={`Texto da aba ${ativa.titulo}`}
-            placeholder="Escreva aqui. Fica salvo sozinho."
-            spellCheck
-            autoCapitalize="sentences"
-            value={ativa.conteudo}
-            onChange={(e) => mudar(ativa.id, { conteudo: e.target.value })}
-            onBlur={() => void descarregar()}
-          />
-        )}
+        <EditorRico
+          key={`${ativa.id}:${versao}`}
+          html={htmlDa(ativa)}
+          rotulo={`Texto da aba ${ativa.titulo}`}
+          aoMudar={(html) => mudar(ativa.id, { conteudo: html, tipo: 'texto' })}
+          aoSair={() => void descarregar()}
+        />
       </div>
 
       <Folha aberta={opcoes} aoFechar={fecharOpcoes} titulo="Aba">
@@ -403,41 +402,62 @@ export function Notas() {
               Pronto
             </button>
           </div>
-          <button type="button" className="botao botao-secundario" onClick={converter}>
-            {ativa.tipo === 'lista' ? 'Transformar em texto livre' : 'Transformar em lista com checklist'}
-          </button>
+          {temChecklist && (
+            <div className="acoes">
+              <button type="button" className="botao botao-secundario" onClick={desmarcarTudo}>
+                Desmarcar tudo
+              </button>
+              <button type="button" className="botao botao-secundario" onClick={tirarMarcados}>
+                Tirar os marcados
+              </button>
+            </div>
+          )}
           <hr className="divisor" />
-          {confirmarApagar ? (
+          {confirmar ? (
             <div className="pilha">
               <p className="subtitulo">
-                Apagar <b>{ativa.titulo}</b> e todo o texto dela? Não dá para desfazer.
+                {confirmar === 'texto' ? (
+                  <>
+                    Apagar todo o texto de <b>{ativa.titulo}</b>? A aba continua, vazia.
+                  </>
+                ) : (
+                  <>
+                    Apagar a aba <b>{ativa.titulo}</b> e todo o texto dela? Não dá para desfazer.
+                  </>
+                )}
               </p>
               <div className="acoes">
-                <button type="button" className="botao botao-perigo" onClick={() => void apagar()}>
-                  <IconeLixo /> Apagar de vez
+                <button type="button" className="botao botao-perigo" onClick={() => (confirmar === 'texto' ? apagarTexto() : void apagarAba())}>
+                  <IconeLixo /> {confirmar === 'texto' ? 'Apagar o texto' : 'Apagar a aba'}
                 </button>
-                <button type="button" className="botao botao-secundario" onClick={() => setConfirmarApagar(false)}>
+                <button type="button" className="botao botao-secundario" onClick={() => setConfirmar(null)}>
                   Cancelar
                 </button>
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              className="botao botao-fantasma notas-apagar"
-              onClick={() => (ativa.conteudo.trim() ? setConfirmarApagar(true) : void apagar())}
-            >
-              <IconeLixo /> Apagar esta aba
-            </button>
+            <div className="acoes">
+              <button type="button" className="botao botao-fantasma notas-apagar" onClick={() => setConfirmar('texto')}>
+                <IconeLixo /> Apagar todo o texto
+              </button>
+              <button
+                type="button"
+                className="botao botao-fantasma notas-apagar"
+                onClick={() => (paraTextoPuro(htmlDa(ativa)).trim() ? setConfirmar('aba') : void apagarAba())}
+              >
+                <IconeLixo /> Apagar a aba
+              </button>
+            </div>
           )}
         </form>
       </Folha>
+
       <Folha aberta={criando} aoFechar={() => setCriando(false)} titulo="Nova aba">
         <form
           className="pilha"
           onSubmit={(e) => {
             e.preventDefault()
-            void novaAba('texto')
+            void novaAba('nota')
           }}
         >
           <label className="campo">
@@ -445,110 +465,26 @@ export function Notas() {
             <input
               className="entrada"
               maxLength={60}
-              placeholder="Ex.: Jogos, Mercado, Ideias"
+              placeholder="Ex.: Mercado, Jogos, Ideias"
               value={nomeNova}
               onChange={(e) => setNomeNova(e.target.value)}
             />
           </label>
-          <div className="acoes-grandes">
-            <button type="button" className="botao botao-secundario botao-grande" onClick={() => void novaAba('texto')}>
-              <IconeNotas /> Texto
+          <div className="modelos">
+            <button type="button" className="modelo" onClick={() => void novaAba('nota')}>
+              <IconeNotas />
+              <strong>Nota</strong>
+              <small>Texto livre com negrito, marca-texto e títulos</small>
             </button>
-            <button type="button" className="botao botao-primario botao-grande" onClick={() => void novaAba('lista')}>
-              <IconeCheck /> Lista
+            <button type="button" className="modelo" onClick={() => void novaAba('checklist')}>
+              <IconeCheck />
+              <strong>Checklist</strong>
+              <small>Itens com bolinha para marcar: compras, jogos, mercados</small>
             </button>
           </div>
-          <p className="discreto">Texto: bloco livre, como um Dontpad. Lista: itens com caixinha para marcar (compras, jogos, mercados).</p>
+          <p className="discreto">Dentro de qualquer nota, o botão de checklist na barra transforma as linhas em itens para marcar.</p>
         </form>
       </Folha>
-    </div>
-  )
-}
-
-function Checklist({ itens, aoMudar }: { itens: ItemLista[]; aoMudar: (itens: ItemLista[]) => void }) {
-  const [novo, setNovo] = useState('')
-  const [verFeitos, setVerFeitos] = useState(true)
-  const entrada = useRef<HTMLInputElement>(null)
-  const pendentes = itens.map((i, k) => ({ ...i, k })).filter((i) => !i.feito)
-  const feitos = itens.map((i, k) => ({ ...i, k })).filter((i) => i.feito)
-
-  const adicionar = () => {
-    const linhas = novo
-      .split('\n')
-      .map((t) => t.trim())
-      .filter(Boolean)
-    if (linhas.length === 0) return
-    // Novo item entra no fim dos pendentes, antes dos já marcados.
-    aoMudar([...itens.filter((i) => !i.feito), ...linhas.map((texto) => ({ feito: false, texto })), ...itens.filter((i) => i.feito)])
-    setNovo('')
-    entrada.current?.focus()
-  }
-
-  const trocar = (k: number, campos: Partial<ItemLista>) => aoMudar(itens.map((i, j) => (j === k ? { ...i, ...campos } : i)))
-  const tirar = (k: number) => aoMudar(itens.filter((_, j) => j !== k))
-
-  const linha = (i: ItemLista & { k: number }) => (
-    <li key={i.k} className="check-item" data-feito={i.feito}>
-      <button
-        className="check-caixa"
-        onClick={() => trocar(i.k, { feito: !i.feito })}
-        aria-label={i.feito ? `Desmarcar ${i.texto}` : `Marcar ${i.texto}`}
-        aria-pressed={i.feito}
-      >
-        <span>
-          <IconeCheck />
-        </span>
-      </button>
-      <input
-        className="check-texto"
-        value={i.texto}
-        aria-label="Item"
-        onChange={(e) => trocar(i.k, { texto: e.target.value })}
-        onBlur={(e) => !e.target.value.trim() && tirar(i.k)}
-      />
-      <button className="check-tirar" onClick={() => tirar(i.k)} aria-label={`Tirar ${i.texto}`}>
-        ×
-      </button>
-    </li>
-  )
-
-  return (
-    <div>
-      <form
-        className="lista-nova"
-        onSubmit={(e) => {
-          e.preventDefault()
-          adicionar()
-        }}
-      >
-        <input
-          ref={entrada}
-          className="entrada"
-          placeholder="Adicionar item…"
-          enterKeyHint="done"
-          value={novo}
-          onChange={(e) => setNovo(e.target.value)}
-        />
-        <button className="botao botao-primario botao-icone" style={{ '--altura': '44px' } as React.CSSProperties} aria-label="Adicionar">
-          <IconeMais />
-        </button>
-      </form>
-      {itens.length === 0 && <p className="checklist-vazia">Lista vazia. Escreva um item e toque em +.</p>}
-      <ul className="checklist">{pendentes.map(linha)}</ul>
-      {feitos.length > 0 && (
-        <>
-          <div className="checklist-feitos">
-            <button className="botao botao-fantasma botao-pequeno" onClick={() => setVerFeitos((v) => !v)}>
-              {verFeitos ? 'Esconder' : 'Mostrar'} feitos ({feitos.length})
-            </button>
-            <span className="espaco" />
-            <button className="botao botao-fantasma botao-pequeno" onClick={() => aoMudar(itens.filter((i) => !i.feito))}>
-              Limpar feitos
-            </button>
-          </div>
-          {verFeitos && <ul className="checklist">{feitos.map(linha)}</ul>}
-        </>
-      )}
     </div>
   )
 }

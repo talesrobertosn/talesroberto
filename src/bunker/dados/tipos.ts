@@ -144,7 +144,13 @@ export type Paciente = {
 export type NovoPaciente = Pick<Paciente, 'nome' | 'nascimento' | 'documento' | 'telefone' | 'diagnostico' | 'observacoes'>
 
 /** Paciente na lista: com a data do último registro e da cirurgia mais recente (para o "PO"). */
-export type PacienteResumo = Paciente & { ultima_data: string | null; cirurgia_data: string | null; registros: number }
+export type PacienteResumo = Paciente & {
+  ultima_data: string | null
+  cirurgia_data: string | null
+  registros: number
+  /** Códigos de atendimento e hospitais das evoluções, para a busca. */
+  atendimentos: string
+}
 
 export type TipoEvolucao = 'consulta' | 'cirurgia' | 'retorno' | 'raio-x' | 'evolucao'
 
@@ -168,14 +174,43 @@ export type Evolucao = {
   data: string
   tipo: TipoEvolucao
   texto: string
+  hospital: string | null
+  cidade: string | null
+  codigo_atendimento: string | null
   criado_em: string
   arquivos: Arquivo[]
 }
 
-export type NovaEvolucao = Pick<Evolucao, 'paciente_id' | 'data' | 'tipo' | 'texto'>
+export type NovaEvolucao = Pick<Evolucao, 'paciente_id' | 'data' | 'tipo' | 'texto' | 'hospital' | 'cidade' | 'codigo_atendimento'>
 
 /** Arquivo pronto para subir: a imagem já reduzida no aparelho e a miniatura da linha do tempo. */
 export type EnvioArquivo = { principal: Blob; miniatura: Blob | null; tipo: string; largura: number | null; altura: number | null }
+
+export type SubareaCirurgia =
+  | 'trauma'
+  | 'joelho'
+  | 'quadril'
+  | 'coluna'
+  | 'ombro-cotovelo'
+  | 'mao'
+  | 'pe-tornozelo'
+  | 'pediatrica'
+  | 'tumor'
+  | 'reconstrucao'
+  | 'outra'
+
+export type Cirurgia = {
+  id: string
+  data: string
+  subarea: SubareaCirurgia
+  residencia: boolean
+  descricao: string | null
+  hospital: string | null
+  paciente_id: string | null
+  evolucao_id: string | null
+}
+
+export type NovaCirurgia = Omit<Cirurgia, 'id'>
 
 /** Tudo o que as telas do bunker pedem ao banco. Há duas implementações: Supabase e memória (demo). */
 export interface Repositorio {
@@ -226,6 +261,13 @@ export interface Repositorio {
   apagarArquivo(a: Arquivo): Promise<void>
   /** Links temporários (1 h) para abrir arquivos do bucket privado. */
   links(caminhos: string[]): Promise<Record<string, string>>
+  // Livro de cirurgias
+  cirurgias(): Promise<Cirurgia[]>
+  cirurgiaDaEvolucao(evolucaoId: string): Promise<Cirurgia | null>
+  salvarCirurgia(c: Partial<NovaCirurgia>, id?: string): Promise<Cirurgia>
+  /** Cria ou atualiza a cirurgia ligada a uma evolução do tipo cirurgia. */
+  salvarCirurgiaDaEvolucao(c: Partial<NovaCirurgia> & { evolucao_id: string }): Promise<Cirurgia>
+  apagarCirurgia(id: string): Promise<void>
 }
 
 export const CATEGORIAS_PADRAO: Pick<CategoriaDiario, 'nome' | 'tom'>[] = [

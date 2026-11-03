@@ -23,6 +23,7 @@ export function Pacientes() {
           (p) =>
             normalizar(p.nome).includes(termo) ||
             normalizar(p.diagnostico).includes(termo) ||
+            normalizar(p.atendimentos).includes(termo) ||
             (digitos.length >= 3 && (soDigitos(p.telefone).includes(digitos) || soDigitos(p.documento).includes(digitos))) ||
             normalizar(p.documento).includes(termo),
         )
@@ -41,9 +42,14 @@ export function Pacientes() {
           <p className="sobrescrito">{dados ? `${dados.length} ${dados.length === 1 ? 'paciente' : 'pacientes'}` : 'Consultório'}</p>
           <h1 className="titulo">Pacientes</h1>
         </div>
-        <a className="botao botao-primario" href={rota('/pacientes/novo')}>
-          <IconeMais /> Novo
-        </a>
+        <div className="acoes">
+          <a className="botao botao-secundario" href={rota('/cirurgias')}>
+            Cirurgias
+          </a>
+          <a className="botao botao-primario" href={rota('/pacientes/novo')}>
+            <IconeMais /> Novo
+          </a>
+        </div>
       </header>
 
       <div className="busca">
@@ -53,7 +59,7 @@ export function Pacientes() {
           type="search"
           inputMode="search"
           enterKeyHint="search"
-          placeholder="Nome, telefone, documento ou diagnóstico"
+          placeholder="Nome, telefone, documento, código ou hospital"
           aria-label="Buscar paciente"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}

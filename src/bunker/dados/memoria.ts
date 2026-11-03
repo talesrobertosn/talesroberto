@@ -10,6 +10,7 @@ import type {
   Ficha,
   Item,
   Arquivo,
+  Cirurgia,
   Evolucao,
   MetasCorpo,
   Paciente,
@@ -42,6 +43,7 @@ type Banco = {
   evolucoes: Omit<Evolucao, 'arquivos'>[]
   arquivos: Arquivo[]
   blobs: Record<string, string>
+  cirurgias: Cirurgia[]
 }
 
 function vazio(): Banco {
@@ -61,6 +63,7 @@ function vazio(): Banco {
     evolucoes: [],
     arquivos: [],
     blobs: {},
+    cirurgias: [],
   }
 }
 
@@ -221,13 +224,36 @@ function semearHistoricoFicticio(b: Banco) {
       atualizado_em: agora,
     })
     for (const [dias, tipo, texto] of eventos)
-      b.evolucoes.push({ id: id(), paciente_id: pid, data: diaIso(dias), tipo, texto, criado_em: agora })
+      b.evolucoes.push({
+        id: id(),
+        paciente_id: pid,
+        data: diaIso(dias),
+        tipo,
+        texto,
+        hospital: 'Hospital Exemplo',
+        cidade: 'Curitiba',
+        codigo_atendimento: '000000',
+        criado_em: agora,
+      })
   }
   pac('Paciente Exemplo Um', '1978-03-14', 'Fratura do rádio distal D · placa volar', [
     [23, 'cirurgia', 'Exemplo fictício de descrição cirúrgica.'],
     [9, 'retorno', 'Exemplo fictício: ferida limpa, retirada de pontos.'],
   ])
   pac('Paciente Exemplo Dois', '1991-11-02', 'Lesão do LCA E', [[2, 'consulta', 'Exemplo fictício de consulta.']])
+  const areas: Cirurgia['subarea'][] = ['trauma', 'joelho', 'quadril', 'trauma', 'pe-tornozelo', 'mao', 'coluna', 'trauma', 'pediatrica', 'ombro-cotovelo']
+  for (let k = 0; k < 64; k++) {
+    b.cirurgias.push({
+      id: id(),
+      data: diaIso(Math.floor((k * 97) % 330)),
+      subarea: areas[k % areas.length],
+      residencia: k % 5 !== 0,
+      descricao: null,
+      hospital: null,
+      paciente_id: null,
+      evolucao_id: null,
+    })
+  }
 }
 
 export function repositorioMemoria(): Repositorio {
@@ -405,7 +431,13 @@ export function repositorioMemoria(): Repositorio {
           const ev = b.evolucoes.filter((e) => e.paciente_id === p.id)
           const datas = ev.map((e) => e.data).sort()
           const cir = ev.filter((e) => e.tipo === 'cirurgia').map((e) => e.data).sort()
-          return { ...p, ultima_data: datas.at(-1) ?? null, cirurgia_data: cir.at(-1) ?? null, registros: ev.length }
+          return {
+            ...p,
+            ultima_data: datas.at(-1) ?? null,
+            cirurgia_data: cir.at(-1) ?? null,
+            registros: ev.length,
+            atendimentos: ev.map((e) => `${e.codigo_atendimento ?? ''} ${e.hospital ?? ''}`).join(' '),
+          }
         })
     },
     async paciente(pid) {
@@ -459,6 +491,9 @@ export function repositorioMemoria(): Repositorio {
         data: new Date().toISOString().slice(0, 10),
         tipo: 'evolucao' as const,
         texto: '',
+        hospital: null,
+        cidade: null,
+        codigo_atendimento: null,
         criado_em: new Date().toISOString(),
         ...campos,
       }
@@ -466,6 +501,7 @@ export function repositorioMemoria(): Repositorio {
       return { ...nova, arquivos: [] }
     },
     async apagarEvolucao(e) {
+      b.cirurgias = b.cirurgias.filter((c) => c.evolucao_id !== e.id)
       b.evolucoes = b.evolucoes.filter((x) => x.id !== e.id)
       b.arquivos = b.arquivos.filter((a) => a.evolucao_id !== e.id)
     },
@@ -496,6 +532,39 @@ export function repositorioMemoria(): Repositorio {
     },
     async apagarArquivo(a) {
       b.arquivos = b.arquivos.filter((x) => x.id !== a.id)
+    },
+    async cirurgias() {
+      return [...b.cirurgias].sort((a, c) => c.data.localeCompare(a.data))
+    },
+    async cirurgiaDaEvolucao(eid) {
+      return b.cirurgias.find((c) => c.evolucao_id === eid) ?? null
+    },
+    async salvarCirurgia(campos, cid) {
+      if (cid) {
+        const c = b.cirurgias.find((x) => x.id === cid)!
+        Object.assign(c, campos)
+        return { ...c }
+      }
+      const nova: Cirurgia = {
+        id: id(),
+        data: new Date().toISOString().slice(0, 10),
+        subarea: 'trauma',
+        residencia: false,
+        descricao: null,
+        hospital: null,
+        paciente_id: null,
+        evolucao_id: null,
+        ...campos,
+      }
+      b.cirurgias.push(nova)
+      return { ...nova }
+    },
+    async salvarCirurgiaDaEvolucao(campos) {
+      const atual = b.cirurgias.find((c) => c.evolucao_id === campos.evolucao_id)
+      return this.salvarCirurgia(campos, atual?.id)
+    },
+    async apagarCirurgia(cid) {
+      b.cirurgias = b.cirurgias.filter((c) => c.id !== cid)
     },
     async links(caminhos) {
       const out: Record<string, string> = {}

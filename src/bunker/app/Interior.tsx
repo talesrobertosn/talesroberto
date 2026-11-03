@@ -4,6 +4,7 @@ import { Inicio } from './Inicio'
 import { Ajustes } from './Ajustes'
 import { Mais } from './Mais'
 import { Notas } from '../notas/Notas'
+import { Cirurgias } from '../cirurgias/Cirurgias'
 import { Pacientes } from '../pacientes/Pacientes'
 import { PacienteFicha } from '../pacientes/PacienteFicha'
 import { PacienteEditar, PacienteNovo } from '../pacientes/PacienteForm'
@@ -35,6 +36,7 @@ function Pagina({ caminho, email }: { caminho: string; email: string }) {
   if (p) return <PacienteEditar id={p.id} />
   p = casar('/pacientes/:id', caminho)
   if (p) return <PacienteFicha id={p.id} />
+  if (caminho === '/cirurgias') return <Cirurgias />
   if (caminho === '/notas') return <Notas />
   if (caminho === '/mais') return <Mais />
   if (caminho === '/corpo') return <Corpo />

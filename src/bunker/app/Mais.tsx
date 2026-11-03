@@ -1,7 +1,8 @@
-import { IconeAjustes, IconeCorpo, IconeDiario, IconeSeta } from '../ui/icones'
+import { IconeAjustes, IconeCorpo, IconeDiario, IconeGrafico, IconeSeta } from '../ui/icones'
 import { rota } from './rota'
 
 const ITENS = [
+  { para: '/cirurgias', titulo: 'Cirurgias', detalhe: 'Livro de cirurgias: semana, mês, ano e residência', Icone: IconeGrafico },
   { para: '/corpo', titulo: 'Corpo', detalhe: 'Peso semanal, ritmo e metas de macros', Icone: IconeCorpo },
   { para: '/diario', titulo: 'Diário', detalhe: 'Registros, humor e busca', Icone: IconeDiario },
   { para: '/ajustes', titulo: 'Ajustes', detalhe: 'Tema, senha e aparelhos conectados', Icone: IconeAjustes },

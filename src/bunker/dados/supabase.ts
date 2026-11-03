@@ -7,6 +7,7 @@ import type {
   Ficha,
   Item,
   Arquivo,
+  Cirurgia,
   Evolucao,
   MetasCorpo,
   Paciente,
@@ -316,12 +317,22 @@ export function repositorioSupabase(): Repositorio {
 
     async pacientes() {
       const linhas = ok(
-        await db().from('pacientes').select('*, paciente_evolucoes(data, tipo)').eq('arquivado', false).order('nome'),
-      ) as (Paciente & { paciente_evolucoes: { data: string; tipo: string }[] })[]
+        await db()
+          .from('pacientes')
+          .select('*, paciente_evolucoes(data, tipo, hospital, codigo_atendimento)')
+          .eq('arquivado', false)
+          .order('nome'),
+      ) as (Paciente & { paciente_evolucoes: { data: string; tipo: string; hospital: string | null; codigo_atendimento: string | null }[] })[]
       return linhas.map(({ paciente_evolucoes: ev, ...p }): PacienteResumo => {
         const datas = ev.map((e) => e.data).sort()
         const cirurgias = ev.filter((e) => e.tipo === 'cirurgia').map((e) => e.data).sort()
-        return { ...p, ultima_data: datas.at(-1) ?? null, cirurgia_data: cirurgias.at(-1) ?? null, registros: ev.length }
+        return {
+          ...p,
+          ultima_data: datas.at(-1) ?? null,
+          cirurgia_data: cirurgias.at(-1) ?? null,
+          registros: ev.length,
+          atendimentos: ev.map((e) => `${e.codigo_atendimento ?? ''} ${e.hospital ?? ''}`).join(' '),
+        }
       })
     },
 
@@ -396,6 +407,35 @@ export function repositorioSupabase(): Repositorio {
     async apagarArquivo(a) {
       await removerDoStorage([a])
       ok(await db().from('paciente_arquivos').delete().eq('id', a.id))
+    },
+
+    async cirurgias() {
+      // Paginado: um ano de residência passa fácil de mil cirurgias somadas.
+      const todas: Cirurgia[] = []
+      for (let de = 0; ; de += 1000) {
+        const lote = ok(
+          await db().from('cirurgias').select('*').order('data', { ascending: false }).range(de, de + 999),
+        ) as Cirurgia[]
+        todas.push(...lote)
+        if (lote.length < 1000) return todas
+      }
+    },
+
+    async cirurgiaDaEvolucao(evolucaoId) {
+      return ok(await db().from('cirurgias').select('*').eq('evolucao_id', evolucaoId).maybeSingle()) as Cirurgia | null
+    },
+
+    async salvarCirurgia(c, id) {
+      const q = id ? db().from('cirurgias').update(c).eq('id', id) : db().from('cirurgias').insert(c)
+      return ok(await q.select('*').single()) as Cirurgia
+    },
+
+    async salvarCirurgiaDaEvolucao(c) {
+      return ok(await db().from('cirurgias').upsert(c, { onConflict: 'evolucao_id' }).select('*').single()) as Cirurgia
+    },
+
+    async apagarCirurgia(id) {
+      ok(await db().from('cirurgias').delete().eq('id', id))
     },
 
     async links(caminhos) {
