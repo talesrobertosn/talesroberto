@@ -6,6 +6,7 @@ import { dataLonga, quando, saudacao } from '../ui/formato'
 import { carregarPainel, seriesDaFicha } from '../treino/estado'
 import { haUmMes } from '../diario/Diario'
 import { idade, posOperatorio } from '../pacientes/util'
+import { CartaoAniversarios } from '../pacientes/Parabens'
 
 // Início: o que importa hoje, em um olhar. Atalhos grandes para o que se faz com uma mão.
 
@@ -71,6 +72,8 @@ export function Inicio() {
 
       {dados && (
         <>
+          <CartaoAniversarios pacientes={dados.pacientes} />
+
           <TreinoDoDia dados={dados} />
 
           {lembrancas.length > 0 && (

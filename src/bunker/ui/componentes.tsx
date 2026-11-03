@@ -54,19 +54,27 @@ export function Passo({
 
 export function Folha({ aberta, aoFechar, titulo, children }: { aberta: boolean; aoFechar: () => void; titulo: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  // aoFechar costuma ser uma função nova a cada render: guardada numa ref, ela não reinicia o efeito
+  // abaixo. Antes, cada tecla re-renderizava, o efeito rodava de novo e roubava o foco — no iPhone,
+  // o teclado fechava a cada letra.
+  const fechar = useRef(aoFechar)
+  fechar.current = aoFechar
   useEffect(() => {
     if (!aberta) return
     const anterior = document.activeElement as HTMLElement | null
-    ref.current?.querySelector<HTMLElement>('input, textarea, button:not([data-fechar])')?.focus()
-    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && aoFechar()
+    // Só põe o foco no primeiro campo se nada dentro da folha já tiver foco (ex.: autoFocus).
+    if (!ref.current?.contains(document.activeElement)) {
+      ref.current?.querySelector<HTMLElement>('[autofocus], input, textarea, button:not([data-fechar])')?.focus({ preventScroll: true })
+    }
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && fechar.current()
     document.addEventListener('keydown', tecla)
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', tecla)
       document.body.style.overflow = ''
-      anterior?.focus()
+      anterior?.focus({ preventScroll: true })
     }
-  }, [aberta, aoFechar])
+  }, [aberta])
   if (!aberta) return null
   return createPortal(
     <div className="folha-fundo" onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>

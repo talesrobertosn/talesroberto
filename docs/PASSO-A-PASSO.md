@@ -62,6 +62,15 @@ Desde 03/11/2026 o bunker entra **só com a senha** (pedido do Tales, para ser r
    - `20261102000300_importar_plano.sql`
    - `20261103000100_senha_notas_aparelhos.sql` (login só com senha, Notas e Aparelhos)
    - `20261103000200_pacientes.sql` (Pacientes, evoluções e o bucket privado das imagens)
+   - `20261103000300_atendimento.sql` (hospital, cidade e código de atendimento; livro de cirurgias)
+   - `20261103000400_agenda_projetos.sql` (Agenda, Projetos e o bucket "arquivos", o pendrive)
+   - `20261103000500_troca_senha.sql` (troca de senha que confere a senha atual e a data de nascimento)
+
+   Depois do último, grave a sua data de nascimento (ela não fica no código):
+
+   ```sql
+   update private.dono set nascimento = 'AAAA-MM-DD';
+   ```
 
 ### 8. Dizer ao banco que você é o dono
 

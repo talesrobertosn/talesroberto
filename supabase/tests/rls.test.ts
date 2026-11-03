@@ -19,7 +19,7 @@ const AUTH_SUPABASE_MINIMO = `
   create schema auth;
   grant usage on schema auth to anon, authenticated;
   grant usage on schema public to anon, authenticated;
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (id uuid primary key, email text, encrypted_password text, updated_at timestamptz);
   create table auth.sessions (
     id uuid primary key,
     user_id uuid not null references auth.users (id) on delete cascade,
@@ -81,6 +81,10 @@ const TABELAS = [
   'pacientes',
   'paciente_evolucoes',
   'paciente_arquivos',
+  'cirurgias',
+  'compromissos',
+  'projeto_nos',
+  'arquivos_pessoais',
 ]
 
 beforeAll(async () => {
@@ -238,8 +242,9 @@ describe('RLS do bunker', () => {
       db.exec(`
         insert into public.pacientes (id, nome, nascimento, telefone)
           values ('66666666-6666-4666-8666-666666666666', 'Paciente Fictício', '1980-05-02', '41 99999-0000');
-        insert into public.paciente_evolucoes (id, paciente_id, tipo, texto)
-          values ('77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666', 'cirurgia', 'Placa volar');
+        insert into public.paciente_evolucoes (id, paciente_id, tipo, texto, hospital, cidade, codigo_atendimento)
+          values ('77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666', 'cirurgia', 'Placa volar',
+                  'Hospital Fictício', 'Curitiba', 'A-123');
         insert into public.paciente_arquivos (paciente_id, evolucao_id, caminho)
           values ('66666666-6666-4666-8666-666666666666', '77777777-7777-4777-8777-777777777777', 'x/y/z.jpg');
       `),
@@ -248,6 +253,15 @@ describe('RLS do bunker', () => {
       db.query<{ n: number }>('select count(*)::int as n from public.paciente_arquivos'),
     )
     expect(r.rows[0].n).toBe(1)
+    await como('authenticated', donoSoSenha, () =>
+      db.exec(`
+        insert into public.cirurgias (data, subarea, residencia, descricao) values ('2026-10-01', 'joelho', true, 'patela');
+        insert into public.cirurgias (subarea, evolucao_id, paciente_id)
+          values ('trauma', '77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666');
+      `),
+    )
+    const c = await como('authenticated', intruso2fa, () => db.query('select * from public.cirurgias'))
+    expect(c.rows).toHaveLength(0)
     const up = await como('authenticated', intruso2fa, () => db.query(`update public.pacientes set nome = 'invadido'`))
     expect(up.affectedRows ?? 0).toBe(0)
     await expect(
@@ -255,6 +269,24 @@ describe('RLS do bunker', () => {
         db.query(`insert into public.paciente_evolucoes (paciente_id, texto) values ('66666666-6666-4666-8666-666666666666', 'x')`),
       ),
     ).rejects.toThrow(/row-level security/)
+  })
+
+  it('trocar a senha: intruso e anônimo são barrados antes de qualquer conferência', async () => {
+    await expect(
+      como('authenticated', intruso2fa, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'senha-nova-longa')`)),
+    ).rejects.toThrow(/acesso negado/)
+    await expect(
+      como('anon', { role: 'anon' }, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'senha-nova-longa')`)),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it('trocar a senha: sem data de nascimento cadastrada, o dono é avisado; senha curta é recusada', async () => {
+    await expect(
+      como('authenticated', donoSoSenha, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'curta')`)),
+    ).rejects.toThrow(/pelo menos 8/)
+    await expect(
+      como('authenticated', donoSoSenha, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'senha-nova-longa')`)),
+    ).rejects.toThrow(/nascimento ainda não cadastrada/)
   })
 
   it('o dono vê só os próprios aparelhos e sabe qual é o atual', async () => {

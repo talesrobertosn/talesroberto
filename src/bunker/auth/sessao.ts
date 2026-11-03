@@ -77,13 +77,17 @@ export async function entrar(email: string, senha: string) {
   }
 }
 
-export async function trocarSenha(nova: string) {
+/**
+ * Troca a senha conferindo, no banco, a senha atual e a data de nascimento do dono
+ * (função bunker_trocar_senha). Cinco erros em 15 minutos travam novas tentativas.
+ */
+export async function trocarSenha(senhaAtual: string, nascimento: string, nova: string) {
   if (modoDemo) return
-  const { error } = await supabase().auth.updateUser({ password: nova })
+  const { error } = await supabase().rpc('bunker_trocar_senha', { senha_atual: senhaAtual, nascimento, senha_nova: nova })
   if (!error) return
-  if (error.code === 'weak_password')
-    throw new Error('Senha fraca: use pelo menos 14 caracteres, com maiúscula, minúscula, número e símbolo.')
-  if (error.code === 'same_password') throw new Error('A senha nova é igual à atual.')
+  if (error.code === 'P0001') throw new Error(error.message)
+  if (error.code === '42501') throw new Error('Acesso negado.')
+  if (error.code === 'PGRST202') throw new Error('Falta rodar no Supabase o SQL da troca de senha (20261103000500_troca_senha.sql).')
   throw new Error(motivo(error))
 }
 

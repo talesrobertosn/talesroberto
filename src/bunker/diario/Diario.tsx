@@ -5,6 +5,8 @@ import { Carregando, Falha, Folha, useAviso, useDados, Vazio } from '../ui/compo
 import { IconeBusca, IconeDiario } from '../ui/icones'
 import { dataLonga, hora, hojeLocal } from '../ui/formato'
 import { normalizar } from '../pacientes/util'
+import { BotaoDitado, juntarDitado } from '../ui/Ditado'
+import { Gratidao } from './Gratidao'
 
 export const HUMORES = [
   { valor: 1, rotulo: 'Muito ruim', cor: '#a3392c' },
@@ -100,6 +102,13 @@ export function Compor({
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void salvar()
         }}
         rows={compacto && !aberto ? 2 : 4}
+      />
+      <BotaoDitado
+        rotulo="Falar"
+        aoTexto={(t) => {
+          setAberto(true)
+          setTexto((atual) => juntarDitado(atual, t))
+        }}
       />
       {aberto && (
         <>
@@ -226,6 +235,37 @@ export function haUmMes(registros: RegistroDiario[]) {
 }
 
 export function Diario() {
+  const [aba, setAba] = useState<'diario' | 'gratidao'>(() => (location.hash.includes('gratidao') ? 'gratidao' : 'diario'))
+  return (
+    <div className="pagina">
+      <header className="cabecalho">
+        <p className="sobrescrito">Diário</p>
+        <h1 className="titulo">
+          {aba === 'gratidao' ? (
+            <>
+              Diário de <em>gratidão</em>
+            </>
+          ) : (
+            <>
+              Pensamentos <em>&amp;</em> registros
+            </>
+          )}
+        </h1>
+      </header>
+      <div className="segmentado segmentado-largo diario-abas" role="tablist" aria-label="Seção do diário">
+        <button role="tab" aria-pressed={aba === 'diario'} aria-selected={aba === 'diario'} onClick={() => setAba('diario')}>
+          Diário
+        </button>
+        <button role="tab" aria-pressed={aba === 'gratidao'} aria-selected={aba === 'gratidao'} onClick={() => setAba('gratidao')}>
+          Gratidão
+        </button>
+      </div>
+      {aba === 'gratidao' ? <Gratidao /> : <DiarioRegistros />}
+    </div>
+  )
+}
+
+function DiarioRegistros() {
   const [busca, setBusca] = useState('')
   const [categoria, setCategoria] = useState<string | null>(null)
   const [etiqueta, setEtiqueta] = useState<string | null>(null)
@@ -272,14 +312,7 @@ export function Diario() {
   }
 
   return (
-    <div className="pagina">
-      <header className="cabecalho">
-        <p className="sobrescrito">Diário</p>
-        <h1 className="titulo">
-          Pensamentos <em>&amp;</em> registros
-        </h1>
-      </header>
-
+    <>
       <section className="painel painel-corpo">
         <Compor categorias={todas} aoSalvar={recarregar} compacto aoNovaCategoria={novaCategoria} />
       </section>
@@ -417,6 +450,6 @@ export function Diario() {
           </>
         )}
       </Folha>
-    </div>
+    </>
   )
 }

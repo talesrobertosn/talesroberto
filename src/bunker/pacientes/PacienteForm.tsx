@@ -4,7 +4,8 @@ import { ir, rota } from '../app/rota'
 import { Carregando, Falha, Folha, useAviso, useDados, Voltar } from '../ui/componentes'
 import { IconeLixo } from '../ui/icones'
 import { hojeLocal } from '../ui/formato'
-import type { NovoPaciente, Paciente } from '../dados/tipos'
+import type { NovoPaciente, Paciente, SubareaCirurgia } from '../dados/tipos'
+import { SUBAREAS, lembrarResidencia, residenciaPadrao } from '../cirurgias/Cirurgias'
 
 /** dd/mm/aaaa enquanto digita (teclado numérico) ↔ AAAA-MM-DD no banco. */
 function mascaraData(t: string) {
@@ -63,6 +64,8 @@ function Formulario({ inicial, id }: { inicial: Partial<Paciente>; id?: string }
   const [diagnostico, setDiagnostico] = useState(inicial.diagnostico ?? '')
   const [observacoes, setObservacoes] = useState(inicial.observacoes ?? '')
   const [cirurgia, setCirurgia] = useState('')
+  const [subarea, setSubarea] = useState<SubareaCirurgia>('trauma')
+  const [residencia, setResidencia] = useState(residenciaPadrao())
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [apagar, setApagar] = useState(false)
@@ -87,7 +90,16 @@ function Formulario({ inicial, id }: { inicial: Partial<Paciente>; id?: string }
     try {
       const p = await repo.salvarPaciente(campos, id)
       if (!id && dataCirurgia) {
-        await repo.salvarEvolucao({ paciente_id: p.id, data: dataCirurgia, tipo: 'cirurgia', texto: campos.diagnostico ?? '' })
+        const ev = await repo.salvarEvolucao({ paciente_id: p.id, data: dataCirurgia, tipo: 'cirurgia', texto: campos.diagnostico ?? '' })
+        await repo.salvarCirurgiaDaEvolucao({
+          evolucao_id: ev.id,
+          paciente_id: p.id,
+          data: dataCirurgia,
+          subarea,
+          residencia,
+          descricao: campos.diagnostico,
+        })
+        lembrarResidencia(residencia)
       }
       avisar(id ? 'Ficha atualizada' : 'Paciente cadastrado')
       ir(`/pacientes/${p.id}`)
@@ -193,8 +205,26 @@ function Formulario({ inicial, id }: { inicial: Partial<Paciente>; id?: string }
                 Hoje
               </button>
             </span>
-            <span className="discreto">Com a data, a ficha mostra o pós-operatório (PO 9 dias, PO 6 sem…).</span>
+            <span className="discreto">Com a data, a ficha mostra o pós-operatório (PO 9 dias, PO 6 sem…) e a cirurgia entra no livro.</span>
           </label>
+        )}
+        {!id && cirurgia.length === 10 && (
+          <div className="pilha" style={{ gap: 8 }}>
+            <div className="fichas-opcao" role="group" aria-label="Subárea">
+              {SUBAREAS.map((x) => (
+                <button key={x.valor} type="button" className="pilula" aria-pressed={subarea === x.valor} onClick={() => setSubarea(x.valor)}>
+                  {x.rotulo}
+                </button>
+              ))}
+            </div>
+            <label className="caixa-marcar">
+              <input type="checkbox" checked={residencia} onChange={(e) => setResidencia(e.target.checked)} />
+              <span>
+                <strong>Cirurgia da residência médica</strong>
+                <small>Conta no livro de cirurgias da residência</small>
+              </span>
+            </label>
+          </div>
         )}
         <label className="campo">
           <span className="campo-rotulo">Observações</span>

@@ -4,7 +4,8 @@ import { rota } from '../app/rota'
 import { Carregando, Falha, useDados, Vazio } from '../ui/componentes'
 import { IconeBusca, IconeMais, IconePacientes, IconeSeta } from '../ui/icones'
 import { quando } from '../ui/formato'
-import { idade, normalizar, posOperatorio, soDigitos } from './util'
+import { diasParaAniversario, idade, normalizar, posOperatorio, quandoAniversario, soDigitos } from './util'
+import { CartaoAniversarios } from './Parabens'
 import type { PacienteResumo } from '../dados/tipos'
 
 type Ordem = 'recentes' | 'nome'
@@ -23,6 +24,7 @@ export function Pacientes() {
           (p) =>
             normalizar(p.nome).includes(termo) ||
             normalizar(p.diagnostico).includes(termo) ||
+            normalizar(p.atendimentos).includes(termo) ||
             (digitos.length >= 3 && (soDigitos(p.telefone).includes(digitos) || soDigitos(p.documento).includes(digitos))) ||
             normalizar(p.documento).includes(termo),
         )
@@ -41,9 +43,14 @@ export function Pacientes() {
           <p className="sobrescrito">{dados ? `${dados.length} ${dados.length === 1 ? 'paciente' : 'pacientes'}` : 'Consultório'}</p>
           <h1 className="titulo">Pacientes</h1>
         </div>
-        <a className="botao botao-primario" href={rota('/pacientes/novo')}>
-          <IconeMais /> Novo
-        </a>
+        <div className="acoes">
+          <a className="botao botao-secundario" href={rota('/cirurgias')}>
+            Cirurgias
+          </a>
+          <a className="botao botao-primario" href={rota('/pacientes/novo')}>
+            <IconeMais /> Novo
+          </a>
+        </div>
       </header>
 
       <div className="busca">
@@ -53,12 +60,14 @@ export function Pacientes() {
           type="search"
           inputMode="search"
           enterKeyHint="search"
-          placeholder="Nome, telefone, documento ou diagnóstico"
+          placeholder="Nome, telefone, documento, código ou hospital"
           aria-label="Buscar paciente"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
       </div>
+
+      {dados && !busca && <CartaoAniversarios pacientes={dados} />}
 
       {erro != null && <Falha erro={erro} tentar={recarregar} />}
       {carregando && !dados && <Carregando linhas={4} />}
@@ -118,6 +127,9 @@ function LinhaPaciente({ p }: { p: PacienteResumo }) {
         {detalhes && <span className="linha-quebra">{detalhes}</span>}
       </span>
       <span className="linha-valor">
+        {(diasParaAniversario(p.nascimento) ?? 99) <= 7 && (
+          <span className="etiqueta etiqueta-aniversario">🎂 {quandoAniversario(p.nascimento)}</span>
+        )}
         {po && <span className="etiqueta etiqueta-verde">{po}</span>}
         {p.ultima_data && <small>{quando(p.ultima_data)}</small>}
       </span>
