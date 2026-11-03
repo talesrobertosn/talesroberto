@@ -13,6 +13,7 @@ import { TreinoSessao } from '../treino/TreinoSessao'
 import { ExercicioProgresso } from '../treino/ExercicioProgresso'
 import { TreinoHistorico } from '../treino/TreinoHistorico'
 import { TreinoExportar } from '../treino/TreinoExportar'
+import { Progresso } from '../treino/Progresso'
 import { FichaDetalhe } from '../treino/FichaDetalhe'
 import { Corpo } from '../corpo/Corpo'
 import { Diario } from '../diario/Diario'
@@ -24,6 +25,7 @@ function Pagina({ caminho, email }: { caminho: string; email: string }) {
   if (caminho === '/treino') return <TreinoHome />
   if (caminho === '/treino/historico') return <TreinoHistorico />
   if (caminho === '/treino/exportar') return <TreinoExportar />
+  if (caminho === '/treino/progresso') return <Progresso />
   let p = casar('/treino/sessao/:id', caminho)
   if (p) return <TreinoSessao sessaoId={p.id} />
   p = casar('/treino/exercicio/:id', caminho)

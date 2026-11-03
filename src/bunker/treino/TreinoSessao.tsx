@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { repo } from '../dados/repo'
 import type { Academia, Exercicio, Item, Serie, Sessao } from '../dados/tipos'
 import { ir, rota } from '../app/rota'
-import { Carregando, Falha, Flutuante, Folha, Passo, useAviso, useDados, Voltar } from '../ui/componentes'
+import { Carregando, Falha, Flutuante, Folha, useAviso, useDados, Voltar } from '../ui/componentes'
 import { IconeCheck, IconeLixo, IconeMais, IconeReticencias } from '../ui/icones'
-import { dataLonga, duracao, faixa, hora, kg as fmtKg, minutosSegundos } from '../ui/formato'
+import { dataLonga, duracao, faixa, hora, minutosSegundos, quando } from '../ui/formato'
 import { ehDeload, fechouTopo, planejarSeries, type SeriePlanejada } from '../../dominio/planejamento'
 import { letraDoPar } from './estado'
 
@@ -48,6 +48,9 @@ export function TreinoSessao({ sessaoId }: { sessaoId: string }) {
 
 type Descanso = { fim: number; total: number; proximo: string } | null
 
+/** Descanso quando a ficha não define um (2 min). */
+const DESCANSO_PADRAO = 120
+
 /** Linhas de série de um item: as planejadas + as extras que a pessoa acrescentou ou já salvou. */
 function linhasDoItem(plano: SeriePlanejada[], feitas: Serie[], extras: number): SeriePlanejada[] {
   const linhas = [...plano]
@@ -57,13 +60,6 @@ function linhasDoItem(plano: SeriePlanejada[], feitas: Serie[], extras: number):
     linhas.push({ ...base, numero: n, tipo: base.tipo === 'principal' ? 'apoio' : base.tipo })
   }
   return linhas
-}
-
-/** "32,5 kg × 10, 9, 8" quando a carga é a mesma; senão "32,5×10 · 30×9". */
-function resumoSeries(lista: Pick<Serie, 'kg' | 'reps'>[]) {
-  if (lista.length === 0) return ''
-  if (lista.every((s) => s.kg === lista[0].kg)) return `${fmtKg(lista[0].kg)} kg × ${lista.map((s) => s.reps).join(', ')}`
-  return lista.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(' · ')
 }
 
 // ── Tela acesa e bipe ────────────────────────────────────────────────────
@@ -123,7 +119,6 @@ function Sessao_({ dados }: { dados: Dados }) {
   const [concluindo, setConcluindo] = useState(false)
   const [menu, setMenu] = useState(false)
   const [agora, setAgora] = useState(Date.now())
-  const [aberto, setAberto] = useState<string | null>(null)
   const avisar = useAviso()
   const encerrado = Boolean(sessao.concluida_em)
 
@@ -154,14 +149,13 @@ function Sessao_({ dados }: { dados: Dados }) {
   )
 
   const feitasDo = useCallback(
-    (itemId: string) => series.filter((s) => s.item_id === itemId).sort((a, b) => a.numero - b.numero),
+    (itemId: string, lista = series) => lista.filter((s) => s.item_id === itemId).sort((a, b) => a.numero - b.numero),
     [series],
   )
   const linhasDo = useCallback(
-    (item: Item) => linhasDoItem(planos.get(item.id)!, feitasDo(item.id), extras[item.id] ?? 0),
-    [planos, feitasDo, extras],
+    (item: Item, lista = series) => linhasDoItem(planos.get(item.id)!, feitasDo(item.id, lista), extras[item.id] ?? 0),
+    [planos, feitasDo, extras, series],
   )
-  const completo = useCallback((item: Item) => feitasDo(item.id).length >= linhasDo(item).length, [feitasDo, linhasDo])
 
   const pares = useMemo(() => {
     const grupos = new Map<string, Item[]>()
@@ -174,9 +168,9 @@ function Sessao_({ dados }: { dados: Dados }) {
    * par terminado, segue para o próximo par com séries pendentes.
    */
   const proximoDepois = useCallback(
-    (itemAtual: Item | null, listaSeries: Serie[]): Item | null => {
-      const feitas = (id: string) => listaSeries.filter((s) => s.item_id === id).length
-      const pendente = (i: Item) => feitas(i.id) < linhasDoItem(planos.get(i.id)!, listaSeries.filter((s) => s.item_id === i.id), extras[i.id] ?? 0).length
+    (itemAtual: Item | null, lista: Serie[]): Item | null => {
+      const feitas = (i: Item) => feitasDo(i.id, lista).length
+      const pendente = (i: Item) => feitas(i) < linhasDo(i, lista).length
       const ordemPares = pares.map(([, l]) => l)
       const idxPar = itemAtual ? ordemPares.findIndex((l) => l.some((i) => i.id === itemAtual.id)) : 0
       for (let k = 0; k < ordemPares.length; k++) {
@@ -184,21 +178,18 @@ function Sessao_({ dados }: { dados: Dados }) {
         if (doPar.length === 0) continue
         if (k === 0 && itemAtual) {
           const outros = doPar.filter((i) => i.id !== itemAtual.id)
-          const candidatos = outros.length ? outros : doPar
-          return [...candidatos].sort((a, b) => feitas(a.id) - feitas(b.id))[0]
+          return [...(outros.length ? outros : doPar)].sort((a, b) => feitas(a) - feitas(b))[0]
         }
-        return [...doPar].sort((a, b) => feitas(a.id) - feitas(b.id))[0]
+        return [...doPar].sort((a, b) => feitas(a) - feitas(b))[0]
       }
       return null
     },
-    [pares, planos, extras],
+    [pares, feitasDo, linhasDo],
   )
 
-  // Ao abrir: o primeiro exercício com séries pendentes.
-  useEffect(() => {
-    if (aberto == null) setAberto(proximoDepois(null, series)?.id ?? itens[0]?.id ?? null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const atual = proximoDepois(null, series)
+  const [foco, setFoco] = useState<string | null>(null)
+  const destaque = foco ?? atual?.id ?? null
 
   const totalPlanejado = itens.reduce((t, i) => t + linhasDo(i).length, 0)
   const feitas = series.length
@@ -209,13 +200,18 @@ function Sessao_({ dados }: { dados: Dados }) {
     setSeries(lista)
     if (!nova || encerrado) return
     const prox = proximoDepois(item, lista)
-    if (prox) setAberto(prox.id)
-    const nomeProx = prox ? `${prox.par} ${exercicios.get(prox.exercicio_id)?.nome ?? ''}` : 'Fim do treino'
-    if (item.descanso_s && prox) setDescanso({ fim: Date.now() + item.descanso_s * 1000, total: item.descanso_s, proximo: nomeProx })
-    if (!prox) setConcluindo(true)
+    setFoco(prox?.id ?? null)
+    // Mudou de exercício: leva a tela até ele.
+    if (prox && prox.id !== item.id) {
+      setTimeout(() => document.getElementById(`ex-${prox.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250)
+    }
+    const nomeProx = prox ? `${prox.par} · ${exercicios.get(prox.exercicio_id)?.nome ?? ''}` : 'Fim do treino'
+    const descansoS = item.descanso_s ?? DESCANSO_PADRAO
+    if (prox) setDescanso({ fim: Date.now() + descansoS * 1000, total: descansoS, proximo: nomeProx })
+    else setConcluindo(true)
   }
 
-  const aoApagar = (id: string) => setSeries((atual) => atual.filter((x) => x.id !== id))
+  const aoApagar = (ids: string[]) => setSeries((lista) => lista.filter((x) => !ids.includes(x.id)))
 
   const apagarTreino = async () => {
     try {
@@ -229,46 +225,43 @@ function Sessao_({ dados }: { dados: Dados }) {
 
   return (
     <div className="pagina pagina-treino" onPointerDown={prepararSom}>
-      <div className="sessao-topo">
+      <div className="sessao-barra">
         <Voltar para={rota('/treino')}>Treino</Voltar>
         <span className="espaco" />
-        <button className="botao botao-fantasma botao-icone" onClick={() => setMenu(true)} aria-label="Opções do treino">
+        <span className="sessao-barra-tempo num">{duracao(decorrido)}</span>
+        <button className="botao botao-primario botao-pequeno" onClick={() => setConcluindo(true)}>
+          {encerrado ? 'Salvar' : 'Concluir'}
+        </button>
+        <button className="botao botao-fantasma botao-icone botao-icone-pequeno" onClick={() => setMenu(true)} aria-label="Opções do treino">
           <IconeReticencias />
         </button>
       </div>
 
       <header className="sessao-cabecalho">
-        <div className="linha" style={{ alignItems: 'flex-end' }}>
-          <div className="espaco" style={{ minWidth: 0 }}>
-            <p className="sobrescrito">
-              {encerrado ? `${dataLonga(sessao.iniciada_em)} · ${hora(sessao.iniciada_em)}` : 'Treinando agora'}
-            </p>
-            <h1 className="titulo titulo-medio">{sessao.ficha_nome}</h1>
-          </div>
-          <div className="sessao-relogio" aria-label="Tempo de treino">
-            <strong className="num">{duracao(decorrido)}</strong>
-            <span>{encerrado ? 'duração' : 'treinando'}</span>
-          </div>
-        </div>
+        <h1 className="titulo titulo-medio">{sessao.ficha_nome}</h1>
         <div className="sessao-meta">
+          <span>
+            {encerrado ? `${dataLonga(sessao.iniciada_em)}, ` : 'Começou '}às {hora(sessao.iniciada_em)}
+          </span>
           <span>Rodada {sessao.rodada ?? '—'}</span>
           <span>{deload ? 'Deload' : rodadaInfo ? `RIR ${rodadaInfo.rir}` : 'Livre'}</span>
-          <span className="num">
+        </div>
+        <div className="linha">
+          <div className="progresso-treino espaco" role="progressbar" aria-valuenow={feitas} aria-valuemax={totalPlanejado}>
+            <span style={{ width: `${Math.min(100, (feitas / Math.max(1, totalPlanejado)) * 100)}%` }} />
+          </div>
+          <span className="discreto num">
             {feitas}/{totalPlanejado} séries
           </span>
         </div>
-        <div className="progresso-treino" role="progressbar" aria-valuenow={feitas} aria-valuemax={totalPlanejado}>
-          <span style={{ width: `${Math.min(100, (feitas / Math.max(1, totalPlanejado)) * 100)}%` }} />
-        </div>
-        {rodadaInfo?.carga && <p className="discreto">{rodadaInfo.carga}</p>}
-        {encerrado && <p className="aviso">Treino concluído. Pode corrigir qualquer série: mude os números e toque em ✓.</p>}
+        {encerrado && <p className="aviso">Treino concluído. Pode corrigir qualquer número: mude e toque em ✓.</p>}
       </header>
 
       {pares.map(([letra, doPar]) => (
         <section className="sessao-par" key={letra} aria-label={doPar.length > 1 ? `Par ${letra}` : `Bloco ${letra}`}>
           <p className="sessao-par-rotulo">
             {doPar.length > 1 ? `Par ${letra} · alterne os dois` : `Bloco ${letra}`}
-            {doPar[0].descanso_s != null && <span>descanso {minutosSegundos(doPar[0].descanso_s)}</span>}
+            <span>descanso {minutosSegundos(doPar[0].descanso_s ?? DESCANSO_PADRAO)}</span>
           </p>
           {doPar.map((item) => (
             <CartaoExercicio
@@ -281,9 +274,7 @@ function Sessao_({ dados }: { dados: Dados }) {
               anteriores={anteriores[item.exercicio_id] ?? []}
               sessao={sessao}
               rirAlvo={rirNumero}
-              aberto={aberto === item.id}
-              completo={completo(item)}
-              aoAbrir={() => setAberto(aberto === item.id ? null : item.id)}
+              destaque={!encerrado && destaque === item.id}
               aoExtra={() => setExtras((e) => ({ ...e, [item.id]: (e[item.id] ?? 0) + 1 }))}
               aoSalvar={aoSalvar}
               aoApagar={aoApagar}
@@ -337,7 +328,7 @@ function MenuTreino({ seriesFeitas, aoApagar }: { seriesFeitas: number; aoApagar
   return confirmar ? (
     <div className="pilha">
       <p className="subtitulo">
-        Apagar este treino {seriesFeitas > 0 ? `e as ${seriesFeitas} séries salvas` : ''}? Ele some do histórico e do progresso. Não dá
+        Apagar este treino{seriesFeitas > 0 ? ` e as ${seriesFeitas} séries salvas` : ''}? Ele some do histórico e do progresso. Não dá
         para desfazer.
       </p>
       <div className="acoes">
@@ -350,15 +341,22 @@ function MenuTreino({ seriesFeitas, aoApagar }: { seriesFeitas: number; aoApagar
       </div>
     </div>
   ) : (
-    <div className="pilha">
-      <button className="botao botao-perigo botao-bloco" onClick={() => setConfirmar(true)}>
-        <IconeLixo /> Apagar este treino
-      </button>
-    </div>
+    <button className="botao botao-perigo botao-bloco" onClick={() => setConfirmar(true)}>
+      <IconeLixo /> Apagar este treino
+    </button>
   )
 }
 
-// ── Exercício ────────────────────────────────────────────────────────────
+// ── Exercício: tabela Série · Anterior · Kg · Reps · ✓ ────────────────────
+
+type Edicao = { kg?: string; reps?: string }
+
+const paraNumero = (t: string | undefined) => {
+  if (t == null || t.trim() === '') return null
+  const n = Number(t.replace(',', '.'))
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+const textoKg = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','))
 
 function CartaoExercicio({
   item,
@@ -369,9 +367,7 @@ function CartaoExercicio({
   anteriores,
   sessao,
   rirAlvo,
-  aberto,
-  completo,
-  aoAbrir,
+  destaque,
   aoExtra,
   aoSalvar,
   aoApagar,
@@ -384,66 +380,75 @@ function CartaoExercicio({
   anteriores: Serie[]
   sessao: Sessao
   rirAlvo: number | null
-  aberto: boolean
-  completo: boolean
-  aoAbrir: () => void
+  destaque: boolean
   aoExtra: () => void
   aoSalvar: (s: Serie, item: Item, nova: boolean) => void
-  aoApagar: (id: string) => void
+  aoApagar: (ids: string[]) => void
 }) {
-  const cartao = useRef<HTMLElement>(null)
-  // Valores em edição de cada linha (kg, reps), para o botão grande salvar o que está na tela.
-  const [valores, setValores] = useState<Record<number, { kg: number | ''; reps: number | '' }>>({})
+  const [edicao, setEdicao] = useState<Record<number, Edicao>>({})
   const [salvando, setSalvando] = useState<number | null>(null)
+  const [menu, setMenu] = useState(false)
   const avisar = useAviso()
+  const passo = item.por_lado ? 1 : 2.5
 
-  useEffect(() => {
-    if (aberto) {
-      const t = setTimeout(() => cartao.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
-      return () => clearTimeout(t)
-    }
-  }, [aberto])
+  // Na última vez bateu o topo da faixa em todas as séries: hoje a sugestão já sobe a carga.
+  const subir =
+    anteriores.length > 0 &&
+    fechouTopo(anteriores.map((a) => ({ reps: a.reps, max: linhas.find((l) => l.numero === a.numero)?.max ?? linhas.at(-1)?.max ?? 0 })))
 
-  const valor = (l: SeriePlanejada) => {
-    const salva = feitas.find((f) => f.numero === l.numero)
-    const v = valores[l.numero]
-    // Série nova sem edição: herda o que foi feito na série anterior deste treino (mesma carga é o mais comum).
+  /** O que a linha sugere quando está vazia: carga da última vez (+ anilha se bateu o topo) ou a série anterior de hoje. */
+  const sugestao = (l: SeriePlanejada) => {
     const anteriorHoje = feitas.filter((f) => f.numero < l.numero).at(-1)
+    let kg = l.kgSugerido ?? anteriorHoje?.kg ?? null
+    let reps = l.repsSugeridas
+    if (subir && l.origem === 'ultima' && kg != null) {
+      kg = Math.round((kg + passo) * 100) / 100
+      reps = l.min
+    }
+    if (anteriorHoje && l.origem !== 'ultima') kg = anteriorHoje.kg
+    return { kg, reps: reps ?? l.max }
+  }
+
+  const valores = (l: SeriePlanejada) => {
+    const salva = feitas.find((f) => f.numero === l.numero)
+    const e = edicao[l.numero] ?? {}
+    const sug = sugestao(l)
     return {
-      kg: v?.kg ?? salva?.kg ?? (anteriorHoje && l.origem !== 'ultima' ? anteriorHoje.kg : l.kgSugerido) ?? '',
-      reps: v?.reps ?? salva?.reps ?? l.repsSugeridas ?? '',
+      salva,
+      kgTexto: e.kg ?? (salva ? textoKg(salva.kg) : ''),
+      repsTexto: e.reps ?? (salva ? String(salva.reps) : ''),
+      kgFinal: paraNumero(e.kg) ?? salva?.kg ?? sug.kg,
+      repsFinal: paraNumero(e.reps) ?? salva?.reps ?? sug.reps,
+      sug,
+      alterada: Boolean(salva && (e.kg != null || e.reps != null) && (paraNumero(e.kg) ?? salva.kg) + '|' + (paraNumero(e.reps) ?? salva.reps) !== salva.kg + '|' + salva.reps),
     }
   }
 
   const salvar = async (l: SeriePlanejada) => {
-    const { kg, reps } = valor(l)
-    if (kg === '' || reps === '') return avisar('Preencha o peso e as repetições', 'erro')
-    const salva = feitas.find((f) => f.numero === l.numero)
+    const v = valores(l)
+    if (v.kgFinal == null || v.repsFinal == null || v.repsFinal <= 0) return avisar('Preencha o peso e as repetições', 'erro')
     setSalvando(l.numero)
     try {
-      const s = salva
-        ? await repo.atualizarSerie(salva.id, { kg, reps })
+      const s = v.salva
+        ? await repo.atualizarSerie(v.salva.id, { kg: v.kgFinal, reps: Math.round(v.repsFinal) })
         : await repo.salvarSerie({
             sessao_id: sessao.id,
             exercicio_id: item.exercicio_id,
             item_id: item.id,
             numero: l.numero,
             tipo: l.tipo,
-            kg,
-            reps,
+            kg: v.kgFinal,
+            reps: Math.round(v.repsFinal),
             rir: rirAlvo,
             rpe: null,
             descanso_s: item.descanso_s,
             lado: null,
             observacao: null,
           })
-      setValores((v) => {
-        const { [l.numero]: _, ...resto } = v
-        return resto
-      })
-      navigator.vibrate?.(30)
-      aoSalvar(s, item, !salva)
-      if (salva) avisar(`Série ${l.numero} corrigida`)
+      setEdicao(({ [l.numero]: _, ...resto }) => resto)
+      navigator.vibrate?.(25)
+      aoSalvar(s, item, !v.salva)
+      if (v.salva) avisar(`Série ${l.numero} corrigida`)
     } catch (e) {
       avisar(`Não salvou: ${(e as Error).message}`, 'erro')
     } finally {
@@ -451,152 +456,187 @@ function CartaoExercicio({
     }
   }
 
-  const apagar = async (s: Serie) => {
+  const apagar = async (lista: Serie[]) => {
     try {
-      await repo.apagarSerie(s.id)
-      aoApagar(s.id)
-      avisar(`Série ${s.numero} apagada`)
+      for (const s of lista) await repo.apagarSerie(s.id)
+      aoApagar(lista.map((s) => s.id))
+      setEdicao({})
+      avisar(lista.length === 1 ? `Série ${lista[0].numero} apagada` : `${lista.length} séries apagadas`)
     } catch (e) {
       avisar((e as Error).message, 'erro')
     }
   }
 
-  const proxima = linhas.find((l) => !feitas.some((f) => f.numero === l.numero))
-  const resumoHoje = resumoSeries(feitas)
-  const ultimaVez = anteriores.length
-    ? resumoSeries(anteriores)
-    : item.referencia_texto && item.referencia_texto !== 'novo'
-      ? `${item.referencia_texto} (planilha)`
-      : null
-  const topo = fechouTopo(feitas.map((f) => ({ reps: f.reps, max: linhas.find((l) => l.numero === f.numero)?.max ?? 0 })))
-  const meta = linhas.length
-    ? `${linhas.length} ${linhas.length === 1 ? 'série' : 'séries'} de ${faixa(linhas.at(-1)!.min, linhas.at(-1)!.max)} repetições`
-    : ''
+  const completo = feitas.length >= linhas.length
+  const meta = linhas.length ? `${linhas.length} × ${faixa(linhas.at(-1)!.min, linhas.at(-1)!.max)}` : ''
+  const quandoAnterior = anteriores.at(-1)?.feita_em
 
   return (
-    <article className="cartao-ex" data-aberto={aberto} data-completo={completo} ref={cartao}>
-      <button className="cartao-ex-topo" onClick={aoAbrir} aria-expanded={aberto}>
+    <article className="cartao-ex" id={`ex-${item.id}`} data-aberto={destaque} data-completo={completo}>
+      <div className="cartao-ex-topo">
         <span className="exercicio-letra">{completo ? <IconeCheck /> : item.par || '·'}</span>
         <span className="cartao-ex-titulo">
           <strong>{exercicio.nome}</strong>
           <span>
-            {aberto || feitas.length === 0 ? item.prescricao_texto || meta : resumoHoje}
+            Meta {meta} reps
+            {exercicio.soma_peso_corporal && ' · peso = carga adicional'}
           </span>
         </span>
-        <span className="cartao-ex-contagem num">
-          {feitas.length}/{linhas.length}
-        </span>
-      </button>
+        <button className="botao botao-fantasma botao-icone botao-icone-pequeno" onClick={() => setMenu(true)} aria-label={`Opções de ${exercicio.nome}`}>
+          <IconeReticencias />
+        </button>
+      </div>
 
-      {aberto && (
-        <div className="cartao-ex-corpo">
-          <div className="cartao-ex-info">
-            <p>
-              <span>Meta</span> {meta}
-              {exercicio.soma_peso_corporal && ' · peso = carga adicional'}
-            </p>
-            <p>
-              <span>Última vez</span> {ultimaVez ?? 'primeira vez: escolha uma carga confortável'}
-            </p>
-          </div>
+      {(subir || quandoAnterior) && (
+        <p className="cartao-ex-dica" data-subir={subir}>
+          {subir
+            ? `Você bateu o topo na última vez: hoje tente ${textoKg(sugestao(linhas[0]).kg)} kg.`
+            : `Pesos da última vez (${quando(quandoAnterior!)}) já sugeridos.`}
+        </p>
+      )}
 
-          <div className="series-tabela" role="table" aria-label={`Séries de ${exercicio.nome}`}>
-            <div className="series-cabecalho" role="row">
-              <span role="columnheader">Série</span>
-              <span role="columnheader">Peso (kg)</span>
-              <span role="columnheader">Repetições</span>
-              <span role="columnheader" className="so-leitor">
-                Salvar
+      <div className="tabela-series" role="table" aria-label={`Séries de ${exercicio.nome}`}>
+        <div className="tabela-series-cab" role="row">
+          <span role="columnheader">Série</span>
+          <span role="columnheader">Anterior</span>
+          <span role="columnheader">Kg</span>
+          <span role="columnheader">Reps</span>
+          <span role="columnheader" className="so-leitor">
+            Feita
+          </span>
+        </div>
+        {linhas.map((l) => {
+          const v = valores(l)
+          const ant = anteriores.find((a) => a.numero === l.numero)
+          const feita = Boolean(v.salva && !v.alterada)
+          return (
+            <div className="tabela-series-linha" role="row" key={l.numero} data-feita={feita} data-alterada={v.alterada}>
+              <span className="ts-numero" role="cell">
+                {l.numero}
+                {l.tipo === 'principal' && <small>pesada</small>}
+                {l.numero > planejadas && <small>extra</small>}
+              </span>
+              <button
+                className="ts-anterior"
+                role="cell"
+                disabled={!ant}
+                onClick={() => ant && setEdicao((x) => ({ ...x, [l.numero]: { kg: textoKg(ant.kg), reps: String(ant.reps) } }))}
+                aria-label={ant ? `Usar ${textoKg(ant.kg)} kg × ${ant.reps} da última vez` : 'Sem registro anterior'}
+              >
+                {ant ? `${textoKg(ant.kg)}×${ant.reps}` : '—'}
+              </button>
+              <input
+                className="ts-campo"
+                role="cell"
+                inputMode="decimal"
+                enterKeyHint="next"
+                aria-label={`Peso da série ${l.numero}, em kg`}
+                placeholder={textoKg(v.sug.kg) || 'kg'}
+                value={v.kgTexto}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setEdicao((x) => ({ ...x, [l.numero]: { ...x[l.numero], kg: e.target.value.replace(/[^\d.,]/g, '') } }))}
+              />
+              <input
+                className="ts-campo"
+                role="cell"
+                inputMode="numeric"
+                enterKeyHint="done"
+                aria-label={`Repetições da série ${l.numero}`}
+                placeholder={v.sug.reps ? String(v.sug.reps) : 'reps'}
+                value={v.repsTexto}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setEdicao((x) => ({ ...x, [l.numero]: { ...x[l.numero], reps: e.target.value.replace(/\D/g, '') } }))}
+                onKeyDown={(e) => e.key === 'Enter' && void salvar(l)}
+              />
+              <span role="cell">
+                {feita ? (
+                  <BotaoSalva numero={l.numero} aoApagar={() => void apagar([v.salva!])} />
+                ) : (
+                  <button
+                    className="ts-check"
+                    data-alterada={v.alterada}
+                    disabled={salvando === l.numero}
+                    onClick={() => void salvar(l)}
+                    aria-label={v.alterada ? `Salvar correção da série ${l.numero}` : `Marcar série ${l.numero} como feita`}
+                  >
+                    <IconeCheck />
+                  </button>
+                )}
               </span>
             </div>
-            {linhas.map((l) => {
-              const salva = feitas.find((f) => f.numero === l.numero)
-              const v = valor(l)
-              const alterada = salva && (salva.kg !== v.kg || salva.reps !== v.reps)
-              const ehProxima = proxima?.numero === l.numero
-              return (
-                <div
-                  className="serie-linha"
-                  role="row"
-                  key={l.numero}
-                  data-salva={Boolean(salva && !alterada)}
-                  data-proxima={ehProxima}
-                >
-                  <span className="serie-linha-numero" role="cell">
-                    {l.numero}
-                    {l.tipo === 'principal' && <small>pesada</small>}
-                    {l.numero > planejadas && <small>extra</small>}
-                  </span>
-                  <span role="cell">
-                    <Passo
-                      valor={v.kg}
-                      aoMudar={(kg) => setValores((x) => ({ ...x, [l.numero]: { ...valor(l), ...x[l.numero], kg } }))}
-                      passo={item.por_lado ? 1 : 2.5}
-                      rotulo={`peso da série ${l.numero}`}
-                      decimais
-                    />
-                  </span>
-                  <span role="cell">
-                    <Passo
-                      valor={v.reps}
-                      aoMudar={(reps) => setValores((x) => ({ ...x, [l.numero]: { ...valor(l), ...x[l.numero], reps } }))}
-                      passo={1}
-                      rotulo={`repetições da série ${l.numero}`}
-                    />
-                  </span>
-                  <span role="cell" className="serie-linha-acao">
-                    {salva && !alterada ? (
-                      <BotaoSalva numero={l.numero} aoApagar={() => void apagar(salva)} />
-                    ) : (
-                      <button
-                        className="serie-salvar-mini"
-                        disabled={salvando === l.numero}
-                        onClick={() => void salvar(l)}
-                        aria-label={`Salvar série ${l.numero}`}
-                      >
-                        <IconeCheck />
-                      </button>
-                    )}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+          )
+        })}
+      </div>
 
-          {proxima ? (
-            <button
-              className="botao botao-primario botao-grande botao-bloco serie-cta"
-              disabled={salvando != null}
-              onClick={() => void salvar(proxima)}
-            >
-              <IconeCheck />
-              {salvando === proxima.numero
-                ? 'Salvando…'
-                : `Fiz a série ${proxima.numero}: ${fmtKg(Number(valor(proxima).kg) || 0)} kg × ${valor(proxima).reps || 0}`}
-            </button>
-          ) : (
-            <p className="cartao-ex-pronto">
-              <IconeCheck /> Exercício feito{topo && feitas.length >= planejadas ? ' · topo da faixa em todas: suba a carga na próxima' : ''}
-            </p>
-          )}
+      <div className="cartao-ex-rodape">
+        <button className="botao botao-fantasma botao-pequeno" onClick={aoExtra}>
+          <IconeMais /> Série
+        </button>
+        <span className="espaco" />
+        {completo && <span className="cartao-ex-pronto-mini">Exercício feito ✓</span>}
+      </div>
 
-          <div className="linha">
-            <a className="discreto" href={rota(`/treino/exercicio/${exercicio.id}`)}>
-              Ver progresso
-            </a>
-            <span className="espaco" />
-            <button className="botao botao-fantasma botao-pequeno" onClick={aoExtra}>
-              <IconeMais /> Série extra
-            </button>
-          </div>
-          <p className="discreto serie-dica">Dois toques no ✓ verde apagam uma série salva. Para corrigir, mude os números e toque em ✓.</p>
-        </div>
-      )}
+      <Folha aberta={menu} aoFechar={() => setMenu(false)} titulo={exercicio.nome}>
+        <MenuExercicio
+          exercicioId={exercicio.id}
+          feitas={feitas}
+          aoExtra={() => {
+            aoExtra()
+            setMenu(false)
+          }}
+          aoApagarTudo={async () => {
+            await apagar(feitas)
+            setMenu(false)
+          }}
+        />
+      </Folha>
     </article>
   )
 }
 
-/** ✓ de série salva: o primeiro toque pergunta, o segundo apaga (evita apagar sem querer com a mão suada). */
+function MenuExercicio({
+  exercicioId,
+  feitas,
+  aoExtra,
+  aoApagarTudo,
+}: {
+  exercicioId: string
+  feitas: Serie[]
+  aoExtra: () => void
+  aoApagarTudo: () => Promise<void>
+}) {
+  const [confirmar, setConfirmar] = useState(false)
+  return (
+    <div className="pilha">
+      <a className="botao botao-secundario botao-bloco" href={rota(`/treino/exercicio/${exercicioId}`)}>
+        Ver progresso deste exercício
+      </a>
+      <button className="botao botao-secundario botao-bloco" onClick={aoExtra}>
+        <IconeMais /> Adicionar uma série
+      </button>
+      {feitas.length > 0 &&
+        (confirmar ? (
+          <div className="pilha">
+            <p className="subtitulo">Apagar as {feitas.length} séries que você fez neste exercício hoje? O resto do treino continua.</p>
+            <div className="acoes">
+              <button className="botao botao-perigo" onClick={() => void aoApagarTudo()}>
+                <IconeLixo /> Apagar as séries
+              </button>
+              <button className="botao botao-secundario" onClick={() => setConfirmar(false)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button className="botao botao-perigo botao-bloco" onClick={() => setConfirmar(true)}>
+            <IconeLixo /> Apagar o que fiz neste exercício
+          </button>
+        ))}
+    </div>
+  )
+}
+
+/** ✓ de série feita: o primeiro toque pergunta, o segundo apaga (evita apagar sem querer com a mão suada). */
 function BotaoSalva({ numero, aoApagar }: { numero: number; aoApagar: () => void }) {
   const [armado, setArmado] = useState(false)
   useEffect(() => {
@@ -605,11 +645,11 @@ function BotaoSalva({ numero, aoApagar }: { numero: number; aoApagar: () => void
     return () => clearTimeout(t)
   }, [armado])
   return armado ? (
-    <button className="serie-ok" data-armado onClick={aoApagar} aria-label={`Confirmar: apagar a série ${numero}`}>
+    <button className="ts-check" data-feita data-armado onClick={aoApagar} aria-label={`Confirmar: apagar a série ${numero}`}>
       <IconeLixo />
     </button>
   ) : (
-    <button className="serie-ok" onClick={() => setArmado(true)} aria-label={`Série ${numero} salva. Toque duas vezes para apagar.`}>
+    <button className="ts-check" data-feita onClick={() => setArmado(true)} aria-label={`Série ${numero} feita. Toque duas vezes para apagar.`}>
       <IconeCheck />
     </button>
   )

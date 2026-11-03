@@ -3,7 +3,7 @@ import { repo } from '../dados/repo'
 import { rota } from '../app/rota'
 import { Carregando, Falha, useAviso, useDados, Vazio } from '../ui/componentes'
 import { IconeDownload, IconeGrafico, IconeRelogio, IconeSeta, IconeTreino } from '../ui/icones'
-import { duracao, quando } from '../ui/formato'
+import { duracao, hora, quando } from '../ui/formato'
 import { pacoteBloco1 } from './importacao'
 import { FICHAS, PLANO } from './bloco1'
 import { carregarPainel, comecarTreino, seriesDaFicha, type PainelTreino } from './estado'
@@ -117,6 +117,7 @@ function ComPlano({ painel }: { painel: PainelTreino }) {
             <a className="botao botao-primario botao-grande" href={rota(`/treino/sessao/${aberta.id}`)}>
               Continuar treino
             </a>
+            <DescartarAberto sessaoId={aberta.id} />
           </div>
         </section>
       ) : proximo ? (
@@ -180,7 +181,7 @@ function ComPlano({ painel }: { painel: PainelTreino }) {
               <span className="linha-principal">
                 <strong>{s.ficha_nome ?? 'Treino livre'}</strong>
                 <span>
-                  {quando(s.iniciada_em)} · rodada {s.rodada ?? '—'}
+                  {quando(s.iniciada_em)} às {hora(s.iniciada_em)} · rodada {s.rodada ?? '—'}
                   {s.concluida_em
                     ? ` · ${duracao(new Date(s.concluida_em).getTime() - new Date(s.iniciada_em).getTime())}`
                     : ' · em andamento'}
@@ -203,7 +204,7 @@ function ComPlano({ painel }: { painel: PainelTreino }) {
           <IconeRelogio />
           Histórico
         </a>
-        <a className="ferramenta" href={rota(`/treino/exercicio/${academia.itens[0]?.exercicio_id ?? ''}`)}>
+        <a className="ferramenta" href={rota('/treino/progresso')}>
           <IconeGrafico />
           Progresso
         </a>
@@ -224,5 +225,38 @@ function ComPlano({ painel }: { painel: PainelTreino }) {
         </details>
       )}
     </div>
+  )
+}
+
+/** Descartar o treino em andamento direto daqui (ex.: aberto por engano, ou só testando). */
+function DescartarAberto({ sessaoId }: { sessaoId: string }) {
+  const [confirmar, setConfirmar] = useState(false)
+  const avisar = useAviso()
+  if (!confirmar)
+    return (
+      <button className="botao botao-fantasma destaque-descartar" onClick={() => setConfirmar(true)}>
+        Descartar
+      </button>
+    )
+  return (
+    <span className="acoes" style={{ display: 'inline-flex' }}>
+      <button
+        className="botao botao-perigo destaque-descartar"
+        onClick={async () => {
+          try {
+            await repo.apagarSessao(sessaoId)
+            avisar('Treino descartado')
+            location.reload()
+          } catch (e) {
+            avisar((e as Error).message, 'erro')
+          }
+        }}
+      >
+        Apagar o treino
+      </button>
+      <button className="botao botao-fantasma destaque-descartar" onClick={() => setConfirmar(false)}>
+        Manter
+      </button>
+    </span>
   )
 }
