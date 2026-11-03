@@ -2603,3 +2603,153 @@ mark {
 .espaco-legenda .espaco-livre {
   background: var(--superficie-3);
 }
+
+/* Modo academia: contador no topo */
+.academia {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.academia-pilula {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--raio-total);
+  border: 1px solid color-mix(in srgb, var(--verde) 35%, transparent);
+  background: var(--verde-suave);
+  color: var(--verde-forte);
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.academia-pilula svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.academia[data-acabando='true'] .academia-pilula {
+  background: var(--latao-suave);
+  border-color: var(--latao);
+  color: var(--tinta);
+  animation: pulsar 1.6s ease-in-out infinite;
+}
+
+.academia-mais {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--raio-total);
+  border: 0;
+  background: var(--latao);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lateral-rodape .academia {
+  margin: 0 var(--e-2) var(--e-2);
+}
+
+/* Cirurgia com paciente */
+.paciente-escolhido {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--raio-2);
+  background: var(--verde-suave);
+}
+
+.paciente-escolhido .linha-principal span {
+  color: var(--verde-forte);
+}
+
+.sugestoes {
+  display: grid;
+  gap: 4px;
+  margin-top: -4px;
+}
+
+.sugestao {
+  display: grid;
+  text-align: left;
+  gap: 1px;
+  padding: 10px 12px;
+  border-radius: var(--raio-2);
+  border: 1px solid var(--linha-forte);
+  background: var(--superficie);
+  color: var(--tinta);
+  cursor: pointer;
+}
+
+.sugestao span {
+  font-size: 12.5px;
+  color: var(--tinta-3);
+}
+
+.sugestoes-dica {
+  font-size: 12px;
+  padding: 2px 4px;
+}
+
+/* Etiquetas das radiografias (Pré-op, Pós-op, Controle) */
+.miniatura-etiqueta {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.68);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.anexo {
+  display: grid;
+  gap: 4px;
+}
+
+.anexo-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.anexo-etiquetas button {
+  flex: 1;
+  min-height: 26px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid var(--linha-forte);
+  background: var(--superficie);
+  color: var(--tinta-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.anexo-etiquetas button[aria-pressed='true'] {
+  background: var(--tinta);
+  border-color: var(--tinta);
+  color: var(--papel);
+}
+
+.galeria:has(.anexo) {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+
+.anexo-rotulo {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--latao);
+}

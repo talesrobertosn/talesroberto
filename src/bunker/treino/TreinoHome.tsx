@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { repo } from '../dados/repo'
+import { encerrarModoAcademia } from '../auth/Bloqueio'
 import { rota } from '../app/rota'
 import { Carregando, Falha, useAviso, useDados, Vazio } from '../ui/componentes'
 import { IconeDownload, IconeGrafico, IconeRelogio, IconeSeta, IconeTreino } from '../ui/icones'
@@ -245,6 +246,7 @@ function DescartarAberto({ sessaoId }: { sessaoId: string }) {
         onClick={async () => {
           try {
             await repo.apagarSessao(sessaoId)
+            encerrarModoAcademia()
             avisar('Treino descartado')
             location.reload()
           } catch (e) {

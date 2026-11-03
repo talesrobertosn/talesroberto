@@ -232,3 +232,68 @@ export function linhaAtendimento(e: { hospital: string | null; cidade: string | 
     .filter(Boolean)
     .join(' · ')
 }
+
+// ── Máscaras de formulário ───────────────────────────────────────────────
+
+/** dd/mm/aaaa enquanto digita (teclado numérico) ↔ AAAA-MM-DD no banco. */
+export function mascaraData(t: string) {
+  const d = t.replace(/\D/g, '').slice(0, 8)
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/')
+}
+export function dataParaBanco(t: string): string | null | 'invalida' {
+  if (!t.trim()) return null
+  const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (!m) return 'invalida'
+  const [, dd, mm, aaaa] = m
+  const iso = `${aaaa}-${mm}-${dd}`
+  const d = new Date(iso + 'T12:00:00')
+  if (Number.isNaN(d.getTime()) || d.getDate() !== Number(dd) || d.getMonth() + 1 !== Number(mm)) return 'invalida'
+  return iso
+}
+export const dataParaTela = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '')
+
+export function mascaraTelefone(t: string) {
+  const d = t.replace(/\D/g, '').slice(0, 13)
+  if (d.length > 11) return '+' + d // com DDI: deixa como veio
+  if (d.length <= 2) return d.length ? `(${d}` : ''
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+}
+
+
+// ── Etiquetas das radiografias ───────────────────────────────────────────
+
+export const ETIQUETAS_IMAGEM = ['Pré-op', 'Pós-op', 'Retorno', 'Controle'] as const
+
+/** "PO 9 dias" até 2 semanas; depois "PO 6 sem"; depois de ~3 meses, "PO 5 meses". */
+export function poEntre(cirurgia: string, data: string): string {
+  const d = Math.round((new Date(data + 'T12:00:00').getTime() - new Date(cirurgia + 'T12:00:00').getTime()) / 86_400_000)
+  if (d <= 0) return 'PO 0'
+  if (d < 14) return `PO ${d} ${d === 1 ? 'dia' : 'dias'}`
+  if (d < 91) return `PO ${Math.floor(d / 7)} sem`
+  return `PO ${Math.floor(d / 30.44)} meses`
+}
+
+/**
+ * Etiqueta automática de retorno: "2º retorno · PO 6 sem". O número conta os retornos depois da
+ * cirurgia mais recente anterior à data; as semanas vão da cirurgia até a data do retorno.
+ */
+export function rotuloRetorno(
+  evolucoes: { id: string; tipo: string; data: string }[],
+  data: string,
+  excetoId?: string,
+): string {
+  const cirurgia = evolucoes
+    .filter((e) => e.tipo === 'cirurgia' && e.data <= data)
+    .map((e) => e.data)
+    .sort()
+    .at(-1)
+  if (!cirurgia || cirurgia === data) return 'Retorno'
+  const n =
+    evolucoes.filter((e) => e.tipo === 'retorno' && e.id !== excetoId && e.data > cirurgia && e.data < data).length + 1
+  return `${n}º retorno · ${poEntre(cirurgia, data)}`
+}
+
+/** A etiqueta guardada é de retorno? ("Retorno" ou "3º retorno · PO 8 sem") */
+export const ehEtiquetaRetorno = (t: string | null | undefined) => Boolean(t && /retorno/i.test(t))

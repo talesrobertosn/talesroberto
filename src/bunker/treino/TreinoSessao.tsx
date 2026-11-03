@@ -7,6 +7,7 @@ import { IconeCheck, IconeLixo, IconeMais, IconeReticencias } from '../ui/icones
 import { dataLonga, duracao, faixa, hora, minutosSegundos, quando } from '../ui/formato'
 import { ehDeload, fechouTopo, planejarSeries, type SeriePlanejada } from '../../dominio/planejamento'
 import { letraDoPar } from './estado'
+import { encerrarModoAcademia, iniciarModoAcademia } from '../auth/Bloqueio'
 
 // Treino em andamento, pensado para a academia: um exercício aberto por vez, um botão grande para
 // salvar a próxima série, descanso com aviso sonoro e a tela acesa até terminar.
@@ -124,6 +125,11 @@ function Sessao_({ dados }: { dados: Dados }) {
 
   useTelaAcesa(!encerrado)
 
+  // Treino aberto e não concluído: garante o modo academia (1 h sem pedir senha; não encurta se já estiver ligado).
+  useEffect(() => {
+    if (!encerrado) iniciarModoAcademia()
+  }, [encerrado])
+
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000)
     return () => clearInterval(t)
@@ -216,6 +222,7 @@ function Sessao_({ dados }: { dados: Dados }) {
   const apagarTreino = async () => {
     try {
       await repo.apagarSessao(sessao.id)
+      encerrarModoAcademia()
       avisar('Treino apagado')
       ir('/treino')
     } catch (e) {
@@ -307,6 +314,7 @@ function Sessao_({ dados }: { dados: Dados }) {
           aoConcluir={async (obs) => {
             try {
               await repo.concluirSessao(sessao.id, obs, sessao.concluida_em ?? new Date().toISOString())
+              if (!encerrado) encerrarModoAcademia()
               avisar('Treino salvo')
               ir('/treino')
             } catch (e) {

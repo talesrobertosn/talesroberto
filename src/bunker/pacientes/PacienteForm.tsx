@@ -6,32 +6,7 @@ import { IconeLixo } from '../ui/icones'
 import { hojeLocal } from '../ui/formato'
 import type { NovoPaciente, Paciente, SubareaCirurgia } from '../dados/tipos'
 import { SUBAREAS, lembrarResidencia, residenciaPadrao } from '../cirurgias/Cirurgias'
-
-/** dd/mm/aaaa enquanto digita (teclado numérico) ↔ AAAA-MM-DD no banco. */
-function mascaraData(t: string) {
-  const d = t.replace(/\D/g, '').slice(0, 8)
-  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/')
-}
-function dataParaBanco(t: string): string | null | 'invalida' {
-  if (!t.trim()) return null
-  const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
-  if (!m) return 'invalida'
-  const [, dd, mm, aaaa] = m
-  const iso = `${aaaa}-${mm}-${dd}`
-  const d = new Date(iso + 'T12:00:00')
-  if (Number.isNaN(d.getTime()) || d.getDate() !== Number(dd) || d.getMonth() + 1 !== Number(mm)) return 'invalida'
-  return iso
-}
-const dataParaTela = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '')
-
-function mascaraTelefone(t: string) {
-  const d = t.replace(/\D/g, '').slice(0, 13)
-  if (d.length > 11) return '+' + d // com DDI: deixa como veio
-  if (d.length <= 2) return d.length ? `(${d}` : ''
-  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`
-  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
-}
+import { dataParaBanco, dataParaTela, mascaraData, mascaraTelefone } from './util'
 
 export function PacienteNovo() {
   const nome = new URLSearchParams(location.hash.split('?')[1] ?? '').get('nome') ?? ''
