@@ -4,6 +4,7 @@ import type { ArquivoPessoal } from '../dados/tipos'
 import { Carregando, Falha, Folha, useAviso, useDados, Vazio } from '../ui/componentes'
 import { IconeBusca, IconeDownload, IconeLixo, IconeMais } from '../ui/icones'
 import { dataCurta } from '../ui/formato'
+import { CaixaArquivos } from '../ui/CaixaArquivos'
 import { normalizar, tamanhoLegivel } from '../pacientes/util'
 
 // "Pendrive": qualquer arquivo, para pegar em outro computador. Bucket privado; apagar aqui
@@ -38,7 +39,6 @@ export function Arquivos() {
   const { dados, erro, carregando, recarregar } = useDados(carregar)
   const [busca, setBusca] = useState('')
   const [envios, setEnvios] = useState<Envio[]>([])
-  const [arrastando, setArrastando] = useState(false)
   const [apagar, setApagar] = useState<ArquivoPessoal | null>(null)
   const entrada = useRef<HTMLInputElement>(null)
   const avisar = useAviso()
@@ -110,19 +110,7 @@ export function Arquivos() {
   }
 
   return (
-    <div
-      className="pagina"
-      onDragOver={(e) => {
-        e.preventDefault()
-        setArrastando(true)
-      }}
-      onDragLeave={(e) => e.currentTarget === e.target && setArrastando(false)}
-      onDrop={(e) => {
-        e.preventDefault()
-        setArrastando(false)
-        void enviar([...e.dataTransfer.files])
-      }}
-    >
+    <div className="pagina">
       <header className="cabecalho-linha">
         <div className="cabecalho">
           <p className="sobrescrito">Seu pendrive</p>
@@ -171,13 +159,12 @@ export function Arquivos() {
         </p>
       </section>
 
-      <button className="soltar" data-ativo={arrastando} onClick={() => entrada.current?.click()}>
-        <IconeDownload style={{ transform: 'rotate(180deg)' }} />
-        <span>
-          <strong>{arrastando ? 'Solte para enviar' : 'Toque para escolher arquivos'}</strong>
-          <small>No computador, dá para arrastar e soltar aqui</small>
-        </span>
-      </button>
+      <CaixaArquivos
+        aceitar="*"
+        titulo="Arraste, cole ou toque para escolher"
+        detalhe="PDF, planilha, foto, vídeo ou qualquer arquivo · até 50 MB cada"
+        aoArquivos={(fs) => void enviar(fs)}
+      />
 
       {envios.length > 0 && (
         <div className="painel lista">

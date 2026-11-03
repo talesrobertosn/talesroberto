@@ -32,6 +32,7 @@ import {
 } from './util'
 import { Parabens } from './Parabens'
 import { BotaoDitado, juntarDitado } from '../ui/Ditado'
+import { CaixaArquivos, arquivosDoColar } from '../ui/CaixaArquivos'
 
 async function carregar(id: string) {
   const [paciente, evolucoes] = await Promise.all([repo.paciente(id), repo.evolucoes(id)])
@@ -47,6 +48,33 @@ export function PacienteFicha({ id }: { id: string }) {
   const [parabens, setParabens] = useState(false)
   const entradaFoto = useRef<HTMLInputElement>(null)
   const avisar = useAviso()
+
+  // Colar (Ctrl+V) ou arrastar uma imagem em qualquer lugar da ficha: abre a evolução já com ela.
+  const abrirComArquivos = useRef<(fs: File[]) => void>(() => {})
+  useEffect(() => {
+    const colar = (e: ClipboardEvent) => {
+      if (compor || visor) return
+      const fs = arquivosDoColar(e)
+      if (fs.length) {
+        e.preventDefault()
+        abrirComArquivos.current(fs)
+      }
+    }
+    const sobre = (e: DragEvent) => !compor && e.dataTransfer?.types.includes('Files') && e.preventDefault()
+    const soltar = (e: DragEvent) => {
+      if (compor || !e.dataTransfer?.files.length) return
+      e.preventDefault()
+      abrirComArquivos.current([...e.dataTransfer.files])
+    }
+    document.addEventListener('paste', colar)
+    document.addEventListener('dragover', sobre)
+    document.addEventListener('drop', soltar)
+    return () => {
+      document.removeEventListener('paste', colar)
+      document.removeEventListener('dragover', sobre)
+      document.removeEventListener('drop', soltar)
+    }
+  }, [compor, visor])
 
   // Links temporários das imagens (o bucket é privado).
   useEffect(() => {
@@ -83,6 +111,8 @@ export function PacienteFicha({ id }: { id: string }) {
 
   const { paciente: p, evolucoes } = dados
   const cirurgia = evolucoes.filter((e) => e.tipo === 'cirurgia').map((e) => e.data).sort().at(-1) ?? null
+  // Já operado: o raio-x novo é de retorno (numerado e com o PO); antes da cirurgia, raio-x simples.
+  abrirComArquivos.current = (arquivos) => setCompor({ tipo: cirurgia && cirurgia < hojeLocal() ? 'retorno' : 'raio-x', arquivos })
   const imagens = evolucoes.flatMap((e) => e.arquivos)
 
   const copiarDados = async () => {
@@ -529,7 +559,6 @@ function Compor({
   const [progresso, setProgresso] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [apagar, setApagar] = useState(false)
-  const entrada = useRef<HTMLInputElement>(null)
   const avisar = useAviso()
 
   // Mudou o tipo ou a data: imagens sem etiqueta (ou com a de retorno) acompanham o novo rótulo.
@@ -739,24 +768,16 @@ function Compor({
               )}
             </div>
           ))}
-          <button type="button" className="miniatura miniatura-adicionar" onClick={() => entrada.current?.click()}>
-            <IconeCamera />
-            <span>Anexar</span>
-          </button>
-          <input
-            ref={entrada}
-            type="file"
-            accept="image/*,application/pdf"
-            multiple
-            hidden
-            onChange={(e) => {
-              const novos = [...(e.target.files ?? [])]
-              e.target.value = ''
-              setArquivos((l) => [...l, ...novos])
-              setEtiquetas((l) => [...l, ...novos.map(() => etiquetaPadrao())])
-            }}
-          />
         </div>
+        <CaixaArquivos
+          compacta={arquivos.length > 0}
+          titulo={arquivos.length ? 'Anexar mais' : 'Raio-x, foto ou PDF'}
+          icone={<IconeCamera />}
+          aoArquivos={(novos) => {
+            setArquivos((l) => [...l, ...novos])
+            setEtiquetas((l) => [...l, ...novos.map(() => etiquetaPadrao())])
+          }}
+        />
         {ev && ev.arquivos.length > 0 && <p className="discreto">Imagens já salvas: apague pelo visor (toque na imagem).</p>}
 
         {erro && (
