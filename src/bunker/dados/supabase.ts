@@ -520,7 +520,7 @@ export function repositorioSupabase(): Repositorio {
         db().from('paciente_arquivos').select('bytes'),
       ])
       const soma = (r: { data: { bytes: number | null }[] | null }) => (r.data ?? []).reduce((t, x) => t + Number(x.bytes ?? 0), 0)
-      return soma(a) + soma(p)
+      return { arquivos: soma(a), imagens: soma(p) }
     },
 
     async links(caminhos) {

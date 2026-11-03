@@ -672,7 +672,7 @@ export function repositorioMemoria(): Repositorio {
       return b.blobs[caminho] ?? ''
     },
     async espacoUsado() {
-      return b.pessoais.reduce((t, a) => t + a.bytes, 0) + b.arquivos.reduce((t, a) => t + (a.bytes ?? 0), 0)
+      return { arquivos: b.pessoais.reduce((t, a) => t + a.bytes, 0), imagens: b.arquivos.reduce((t, a) => t + (a.bytes ?? 0), 0) }
     },
     async links(caminhos) {
       const out: Record<string, string> = {}

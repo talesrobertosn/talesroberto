@@ -2558,3 +2558,48 @@ mark {
 .envio[data-estado='erro'] .linha-principal span {
   color: var(--perigo);
 }
+
+.espaco-barra {
+  display: flex;
+}
+
+.espaco-barra span {
+  border-radius: 0;
+}
+
+.espaco-barra .espaco-imagens,
+.espaco-legenda .espaco-imagens {
+  background: var(--latao);
+}
+
+.espaco-legenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+  color: var(--tinta-2);
+}
+
+.espaco-legenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.espaco-legenda i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.espaco-legenda .espaco-arquivos {
+  background: var(--verde);
+}
+
+.espaco-legenda .espaco-livre {
+  background: var(--superficie-3);
+}

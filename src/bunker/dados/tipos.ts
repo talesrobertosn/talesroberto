@@ -317,8 +317,8 @@ export interface Repositorio {
   apagarArquivoPessoal(a: ArquivoPessoal): Promise<void>
   /** Link que já baixa o arquivo com o nome certo (vale 1 h). */
   linkParaBaixar(balde: 'arquivos' | 'pacientes', caminho: string, nome: string): Promise<string>
-  /** Bytes usados no armazenamento: arquivos + imagens dos pacientes. */
-  espacoUsado(): Promise<number>
+  /** Bytes usados no armazenamento, separados: arquivos do pendrive e imagens dos pacientes. */
+  espacoUsado(): Promise<{ arquivos: number; imagens: number }>
 }
 
 export const CATEGORIAS_PADRAO: Pick<CategoriaDiario, 'nome' | 'tom'>[] = [

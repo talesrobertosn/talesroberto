@@ -43,8 +43,12 @@ export function Arquivos() {
   const entrada = useRef<HTMLInputElement>(null)
   const avisar = useAviso()
 
-  const usado = dados?.usado ?? 0
+  const usoArquivos = dados?.usado.arquivos ?? 0
+  const usoImagens = dados?.usado.imagens ?? 0
+  const usado = usoArquivos + usoImagens
+  const livre = Math.max(0, ESPACO_TOTAL - usado)
   const pct = Math.min(100, (usado / ESPACO_TOTAL) * 100)
+  const pctDe = (b: number) => `${Math.max((b / ESPACO_TOTAL) * 100, b > 0 ? 0.8 : 0)}%`
   const lista = useMemo(() => {
     const t = normalizar(busca.trim())
     return (dados?.lista ?? []).filter((a) => !t || normalizar(a.nome).includes(t))
@@ -146,12 +150,24 @@ export function Arquivos() {
           <span className="discreto espaco">de 1 GB usados</span>
           <span className="discreto num">{pct < 1 && usado > 0 ? '<1' : Math.round(pct)}%</span>
         </div>
-        <div className="espaco-barra" data-cheio={pct > 90}>
-          <span style={{ width: `${Math.max(pct, usado > 0 ? 1 : 0)}%` }} />
+        <div className="espaco-barra" data-cheio={pct > 90} role="img" aria-label={`${tamanhoLegivel(usado)} usados de 1 GB`}>
+          <span className="espaco-arquivos" style={{ width: pctDe(usoArquivos) }} />
+          <span className="espaco-imagens" style={{ width: pctDe(usoImagens) }} />
         </div>
+        <ul className="espaco-legenda">
+          <li>
+            <i className="espaco-arquivos" /> Arquivos <b className="num">{tamanhoLegivel(usoArquivos)}</b>
+          </li>
+          <li>
+            <i className="espaco-imagens" /> Imagens dos pacientes <b className="num">{tamanhoLegivel(usoImagens)}</b>
+          </li>
+          <li>
+            <i className="espaco-livre" /> Livre <b className="num">{tamanhoLegivel(livre)}</b>
+          </li>
+        </ul>
         <p className="discreto">
-          Qualquer tipo de arquivo, até <b>50 MB cada</b> (limite do plano gratuito do Supabase). O espaço de 1 GB soma estes arquivos e as
-          imagens dos pacientes. Apagar aqui apaga também no Supabase.
+          Cada arquivo pode ter até <b>50 MB</b>, e o total é <b>1 GB</b> (plano gratuito do Supabase). Qualquer tipo de arquivo. Apagar aqui
+          apaga também no Supabase e libera o espaço.
         </p>
       </section>
 

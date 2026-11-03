@@ -34,9 +34,8 @@ create index if not exists projeto_nos_pai on public.projeto_nos (user_id, pai_i
 select private.proteger(t) from unnest(array['compromissos', 'projeto_nos']) as t;
 
 -- ── Arquivos (o "pendrive") ────────────────────────────────────────────────
--- Qualquer tipo de arquivo, num bucket privado, sem limite próprio por arquivo: vale o limite
--- global do projeto (50 MB no plano gratuito do Supabase). Espaço total do plano gratuito: 1 GB,
--- somando os raio-x. Apagar no site apaga o arquivo do Storage também.
+-- Qualquer tipo de arquivo, num bucket privado: até 50 MB cada (o máximo do plano gratuito do
+-- Supabase) e 1 GB no total do plano, somando os raio-x. Apagar no site apaga do Storage também.
 
 create table if not exists public.arquivos_pessoais (
   id uuid primary key default gen_random_uuid(),
@@ -60,8 +59,8 @@ begin
   end if;
 
   insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-  values ('arquivos', 'arquivos', false, null, null)
-  on conflict (id) do update set public = false, file_size_limit = null, allowed_mime_types = null;
+  values ('arquivos', 'arquivos', false, 52428800, null)
+  on conflict (id) do update set public = false, file_size_limit = 52428800, allowed_mime_types = null;
 
   execute 'drop policy if exists arquivos_somente_dono on storage.objects';
   execute $p$
