@@ -71,6 +71,8 @@ export async function entrar(email: string, senha: string) {
   const { error } = await supabase().auth.signInWithPassword({ email: limpo, password: senha })
   if (error) throw new Error(motivo(error))
   try {
+    // Senha conferida: se o site estava trancado neste aparelho, destranca.
+    localStorage.removeItem('bunker-trancado')
     localStorage.setItem(CHAVE_EMAIL, limpo)
   } catch {
     /* navegador sem armazenamento: o e-mail padrão continua valendo */
@@ -94,6 +96,13 @@ export async function trocarSenha(senhaAtual: string, nascimento: string, nova: 
 export async function sair(escopo: 'local' | 'global' | 'others' = 'local') {
   if (modoDemo) return location.reload()
   const { error } = await supabase().auth.signOut({ scope: escopo })
+  if (escopo !== 'others') {
+    try {
+      localStorage.removeItem('bunker-trancado')
+    } catch {
+      /* sem armazenamento local */
+    }
+  }
   if (error) throw new Error(motivo(error))
 }
 

@@ -110,29 +110,76 @@ export function useModoAcademia() {
 }
 
 const EVENTO_TRANCAR = 'bunker-trancar'
+/** Marca gravada no aparelho: enquanto existir, o site está trancado (recarregar não destranca). */
+const CHAVE_TRANCADO = 'bunker-trancado'
+
+function lerTrancado(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_TRANCADO) === '1'
+  } catch {
+    // Sem armazenamento local não há como lembrar: na dúvida, tranca.
+    return true
+  }
+}
+
+function gravarTrancado(v: boolean) {
+  try {
+    if (v) localStorage.setItem(CHAVE_TRANCADO, '1')
+    else localStorage.removeItem(CHAVE_TRANCADO)
+  } catch {
+    /* sem armazenamento local */
+  }
+}
+
+/** Ao sair da conta, a marca some (a próxima entrada já pede a senha pela tela de login). */
+export function limparTrancado() {
+  gravarTrancado(false)
+}
+
+/** Passou do tempo sem uso (e o modo academia não está ligado)? */
+function inatividadeVencida(): boolean {
+  if (modoAcademiaAte()) return false
+  const min = minutosBloqueio()
+  const ultimo = lerUltimoUso()
+  return min > 0 && ultimo > 0 && Date.now() - ultimo > min * 60_000
+}
 
 /** Tranca já (botão "Trancar agora" em Ajustes): pede a senha de novo, sem sair da conta. */
 export function trancarAgora() {
   dispatchEvent(new Event(EVENTO_TRANCAR))
 }
 
+/**
+ * Bloqueio do bunker. O estado "trancado" fica gravado no aparelho e só sai com a senha certa:
+ * recarregar a página, fechar e abrir o app ou abrir outra aba continua pedindo a senha.
+ * `montarInterior` diz se o conteúdo pode existir por baixo: quem chega com o site já trancado
+ * (recarregou, abriu de novo) não carrega nada até destrancar.
+ */
 export function useBloqueio(ativo: boolean) {
-  const [bloqueado, setBloqueado] = useState(() => {
-    // Demonstração: só bloqueia com ?bloqueado no endereço, para revisar a tela.
-    if (modoDemo) return new URLSearchParams(location.search).has('bloqueado')
-    if (!ativo) return false
-    if (modoAcademiaAte()) return false
-    const min = minutosBloqueio()
-    const ultimo = lerUltimoUso()
-    return min > 0 && ultimo > 0 && Date.now() - ultimo > min * 60_000
+  const [bloqueado, setBloqueadoEstado] = useState(() => {
+    // Demonstração: ?bloqueado no endereço abre já trancado, para revisar a tela.
+    if (modoDemo && new URLSearchParams(location.search).has('bloqueado')) return true
+    // Decide já na primeira tela, sem esperar a sessão carregar (antes era aqui que a trava escapava).
+    if (lerTrancado()) return true
+    if (inatividadeVencida()) {
+      gravarTrancado(true)
+      return true
+    }
+    return false
   })
+  const [montarInterior, setMontarInterior] = useState(!bloqueado)
   const ultimaMarca = useRef(0)
 
+  const trancar = useCallback(() => {
+    gravarTrancado(true)
+    setBloqueadoEstado(true)
+  }, [])
+
   useEffect(() => {
-    if (!ativo || modoDemo) return
+    if (!ativo) return
     if (!bloqueado) marcarUso()
     const uso = () => {
-      if (bloqueado) return
+      if (bloqueado || lerTrancado()) return
       // Grava no máximo a cada 5 s: tocar e digitar não precisam escrever no armazenamento toda hora.
       if (Date.now() - ultimaMarca.current > 5000) {
         ultimaMarca.current = Date.now()
@@ -140,26 +187,33 @@ export function useBloqueio(ativo: boolean) {
       }
     }
     const conferir = () => {
-      const min = minutosBloqueio()
-      if (min <= 0 || bloqueado) return
+      if (bloqueado) return
+      // Outra aba trancou: tranca esta também.
+      if (lerTrancado()) return trancar()
+      if (minutosBloqueio() <= 0) return
       if (modoAcademiaAte()) return marcarUso()
-      if (Date.now() - lerUltimoUso() > min * 60_000) setBloqueado(true)
+      if (inatividadeVencida()) trancar()
     }
     const aoVoltar = () => document.visibilityState === 'visible' && conferir()
+    const aoMudarArmazenamento = (e: StorageEvent) => e.key === CHAVE_TRANCADO && conferir()
     const eventos = ['pointerdown', 'keydown', 'scroll', 'input'] as const
     eventos.forEach((e) => addEventListener(e, uso, { passive: true, capture: true }))
     document.addEventListener('visibilitychange', aoVoltar)
+    addEventListener('storage', aoMudarArmazenamento)
+    addEventListener('pageshow', conferir)
     const relogio = setInterval(conferir, 10_000)
     return () => {
       eventos.forEach((e) => removeEventListener(e, uso, { capture: true }))
       document.removeEventListener('visibilitychange', aoVoltar)
+      removeEventListener('storage', aoMudarArmazenamento)
+      removeEventListener('pageshow', conferir)
       clearInterval(relogio)
     }
-  }, [ativo, bloqueado])
+  }, [ativo, bloqueado, trancar])
 
   useEffect(() => {
     if (!ativo) return
-    const trancar = () => {
+    const trancarJa = () => {
       // Trancar de propósito encerra também o modo academia.
       try {
         localStorage.removeItem(CHAVE_ACADEMIA)
@@ -167,18 +221,21 @@ export function useBloqueio(ativo: boolean) {
         /* sem armazenamento local */
       }
       dispatchEvent(new Event(EVENTO_ACADEMIA))
-      setBloqueado(true)
+      trancar()
     }
-    addEventListener(EVENTO_TRANCAR, trancar)
-    return () => removeEventListener(EVENTO_TRANCAR, trancar)
-  }, [ativo])
+    addEventListener(EVENTO_TRANCAR, trancarJa)
+    return () => removeEventListener(EVENTO_TRANCAR, trancarJa)
+  }, [ativo, trancar])
 
+  /** Só a tela de bloqueio chama, depois que a senha conferiu no Supabase. */
   const desbloquear = useCallback(() => {
+    gravarTrancado(false)
     marcarUso()
-    setBloqueado(false)
+    setBloqueadoEstado(false)
+    setMontarInterior(true)
   }, [])
 
-  return { bloqueado, desbloquear }
+  return { bloqueado, desbloquear, montarInterior }
 }
 
 /** Id da sessão atual, lido do token (para encerrar a sessão antiga depois de desbloquear). */
@@ -265,7 +322,10 @@ export function TelaBloqueio({ aoDesbloquear }: { aoDesbloquear: () => void }) {
           <button className="botao botao-primario botao-grande botao-bloco" disabled={enviando}>
             {enviando ? 'Abrindo…' : 'Desbloquear'}
           </button>
-          <button type="button" className="botao botao-fantasma botao-pequeno porta-trocar" onClick={() => void sair('local').catch(() => location.reload())}>
+          <button type="button" className="botao botao-fantasma botao-pequeno porta-trocar" onClick={() => {
+              limparTrancado()
+              void sair('local').catch(() => location.reload())
+            }}>
             Sair deste aparelho
           </button>
         </form>
