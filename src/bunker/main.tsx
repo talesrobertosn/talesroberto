@@ -16,8 +16,10 @@ const Interior = lazy(() => import('./app/Interior'))
 
 function Bunker() {
   const { estado } = useAcesso()
-  const { bloqueado, desbloquear } = useBloqueio(estado.etapa === 'dentro')
+  const { bloqueado, desbloquear, montarInterior } = useBloqueio(estado.etapa === 'dentro')
   if (estado.etapa !== 'dentro') return <Porta estado={estado} />
+  // Chegou com o site já trancado (recarregou, abriu de novo): nada do conteúdo é carregado antes da senha.
+  if (bloqueado && !montarInterior) return <TelaBloqueio aoDesbloquear={desbloquear} />
   return (
     <ProvedorTorrada>
       {/* Bloqueado: o conteúdo continua montado (nada se perde), mas inerte e coberto. */}
