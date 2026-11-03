@@ -10,10 +10,13 @@ import type {
   Ficha,
   Item,
   Arquivo,
+  RascunhoEvolucao,
+  RascunhoPaciente,
   ArquivoPessoal,
   Compromisso,
   NoProjeto,
   Cirurgia,
+  Pendencia,
   Evolucao,
   MetasCorpo,
   Paciente,
@@ -50,6 +53,8 @@ type Banco = {
   compromissos: Compromisso[]
   nos: NoProjeto[]
   pessoais: ArquivoPessoal[]
+  rascunhoPac: RascunhoPaciente[]
+  rascunhoEv: RascunhoEvolucao[]
 }
 
 function vazio(): Banco {
@@ -73,6 +78,8 @@ function vazio(): Banco {
     compromissos: [],
     nos: [],
     pessoais: [],
+    rascunhoPac: [],
+    rascunhoEv: [],
   }
 }
 
@@ -266,12 +273,29 @@ function semearHistoricoFicticio(b: Banco) {
   const raiz = id()
   const site = id()
   b.nos.push(
-    { id: raiz, pai_id: null, titulo: 'Exemplo: site pessoal', nota: null, estado: 'fazendo', ordem: 0 },
-    { id: site, pai_id: raiz, titulo: 'Exemplo: agenda com aviso por e-mail', nota: null, estado: 'fazendo', ordem: 0 },
-    { id: id(), pai_id: site, titulo: 'Exemplo: escolher serviço de e-mail', nota: null, estado: 'ideia', ordem: 0 },
-    { id: id(), pai_id: raiz, titulo: 'Exemplo: notas no estilo do iPhone', nota: null, estado: 'feito', ordem: 1 },
-    { id: id(), pai_id: null, titulo: 'Exemplo: receitas para testar', nota: null, estado: 'ideia', ordem: 1 },
+    { id: raiz, pai_id: null, titulo: 'Exemplo: site pessoal', nota: null, estado: 'fazendo', ordem: 0, prioridade: 2, ranking: 0 },
+    { id: site, pai_id: raiz, titulo: 'Exemplo: agenda com aviso por e-mail', nota: null, estado: 'fazendo', ordem: 0, prioridade: 2, ranking: 0 },
+    { id: id(), pai_id: site, titulo: 'Exemplo: escolher serviço de e-mail', nota: null, estado: 'ideia', ordem: 0, prioridade: 1, ranking: 0 },
+    { id: id(), pai_id: raiz, titulo: 'Exemplo: notas no estilo do iPhone', nota: null, estado: 'feito', ordem: 1, prioridade: null, ranking: 0 },
+    { id: id(), pai_id: null, titulo: 'Exemplo: receitas para testar', nota: null, estado: 'ideia', ordem: 1, prioridade: 3, ranking: 0 },
   )
+  const leitos: [string, number, string, string, Pendencia[]][] = [
+    ['Exemplo Internado Um', 72, '111111', '201A', [{ texto: 'Raio-x de controle', feito: true }, { texto: 'Liberar fisioterapia', feito: false }]],
+    ['Exemplo Internado Dois', 45, '222222', '203B', [{ texto: 'Aguardar hemograma', feito: false }]],
+    ['Exemplo Internado Três', 30, '333333', '205', []],
+  ]
+  leitos.forEach(([nome, idade, codigo, leito, pendencias], k) => {
+    const rid = id()
+    b.rascunhoPac.push({ id: rid, nome, idade, codigo_atendimento: codigo, leito, diagnostico: null, pendencias, ordem: k, alta_em: null })
+    b.rascunhoEv.push({
+      id: id(),
+      rascunho_paciente_id: rid,
+      dia: diaIso(1),
+      texto: 'Exemplo fictício de evolução de ontem.\nSem queixas. Ferida limpa.',
+      feito: true,
+      copiado_em: null,
+    })
+  })
   const areas: Cirurgia['subarea'][] = ['trauma', 'joelho', 'quadril', 'trauma', 'pe-tornozelo', 'mao', 'coluna', 'trauma', 'pediatrica', 'ombro-cotovelo']
   for (let k = 0; k < 64; k++) {
     b.cirurgias.push({
@@ -633,7 +657,7 @@ export function repositorioMemoria(): Repositorio {
         Object.assign(n, campos)
         return { ...n }
       }
-      const novo: NoProjeto = { id: id(), pai_id: null, titulo: '', nota: null, estado: 'ideia', ordem: 0, ...campos }
+      const novo: NoProjeto = { id: id(), pai_id: null, titulo: '', nota: null, estado: 'ideia', ordem: 0, prioridade: null, ranking: 0, ...campos }
       b.nos.push(novo)
       return { ...novo }
     },
@@ -673,6 +697,51 @@ export function repositorioMemoria(): Repositorio {
     },
     async espacoUsado() {
       return { arquivos: b.pessoais.reduce((t, a) => t + a.bytes, 0), imagens: b.arquivos.reduce((t, a) => t + (a.bytes ?? 0), 0) }
+    },
+    async rascunhoPacientes() {
+      return b.rascunhoPac.filter((p) => !p.alta_em).sort((a, c) => a.ordem - c.ordem).map((p) => ({ ...p }))
+    },
+    async salvarRascunhoPaciente(campos, pid) {
+      if (pid) {
+        const p = b.rascunhoPac.find((x) => x.id === pid)!
+        Object.assign(p, campos)
+        return { ...p }
+      }
+      const novo: RascunhoPaciente = {
+        id: id(),
+        nome: '',
+        idade: null,
+        codigo_atendimento: null,
+        leito: null,
+        diagnostico: null,
+        pendencias: [],
+        ordem: b.rascunhoPac.length,
+        alta_em: null,
+        ...campos,
+      }
+      b.rascunhoPac.push(novo)
+      return { ...novo }
+    },
+    async apagarRascunhoPaciente(pid) {
+      b.rascunhoPac = b.rascunhoPac.filter((p) => p.id !== pid)
+      b.rascunhoEv = b.rascunhoEv.filter((e) => e.rascunho_paciente_id !== pid)
+    },
+    async rascunhoEvolucoes(dia) {
+      const antes = [...b.rascunhoEv].filter((e) => e.dia < dia && e.texto).sort((a, c) => c.dia.localeCompare(a.dia))
+      const vistos = new Set<string>()
+      return {
+        doDia: b.rascunhoEv.filter((e) => e.dia === dia).map((e) => ({ ...e })),
+        anteriores: antes.filter((e) => (vistos.has(e.rascunho_paciente_id) ? false : (vistos.add(e.rascunho_paciente_id), true))),
+      }
+    },
+    async salvarRascunhoEvolucao(pid, dia, campos) {
+      let e = b.rascunhoEv.find((x) => x.rascunho_paciente_id === pid && x.dia === dia)
+      if (!e) {
+        e = { id: id(), rascunho_paciente_id: pid, dia, texto: '', feito: false, copiado_em: null }
+        b.rascunhoEv.push(e)
+      }
+      Object.assign(e, campos)
+      return { ...e }
     },
     async links(caminhos) {
       const out: Record<string, string> = {}
