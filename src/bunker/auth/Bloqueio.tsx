@@ -109,6 +109,13 @@ export function useModoAcademia() {
   return ate > Date.now() ? ate : 0
 }
 
+const EVENTO_TRANCAR = 'bunker-trancar'
+
+/** Tranca já (botão "Trancar agora" em Ajustes): pede a senha de novo, sem sair da conta. */
+export function trancarAgora() {
+  dispatchEvent(new Event(EVENTO_TRANCAR))
+}
+
 export function useBloqueio(ativo: boolean) {
   const [bloqueado, setBloqueado] = useState(() => {
     // Demonstração: só bloqueia com ?bloqueado no endereço, para revisar a tela.
@@ -149,6 +156,22 @@ export function useBloqueio(ativo: boolean) {
       clearInterval(relogio)
     }
   }, [ativo, bloqueado])
+
+  useEffect(() => {
+    if (!ativo) return
+    const trancar = () => {
+      // Trancar de propósito encerra também o modo academia.
+      try {
+        localStorage.removeItem(CHAVE_ACADEMIA)
+      } catch {
+        /* sem armazenamento local */
+      }
+      dispatchEvent(new Event(EVENTO_ACADEMIA))
+      setBloqueado(true)
+    }
+    addEventListener(EVENTO_TRANCAR, trancar)
+    return () => removeEventListener(EVENTO_TRANCAR, trancar)
+  }, [ativo])
 
   const desbloquear = useCallback(() => {
     marcarUso()
@@ -205,11 +228,13 @@ export function TelaBloqueio({ aoDesbloquear }: { aoDesbloquear: () => void }) {
     <div className="bloqueio" role="dialog" aria-modal="true" aria-label="Bunker bloqueado">
       <div className="porta-caixa">
         <div className="porta-topo">
-          <span className="monograma bloqueio-cadeado" aria-hidden="true">
-            <IconeCadeado />
+          <span className="monograma" aria-hidden="true">
+            TR
           </span>
-          <h1 className="porta-titulo">Bloqueado</h1>
-          <p className="subtitulo">Ficou um tempo sem uso. Digite a senha para continuar de onde parou.</p>
+          <h1 className="porta-titulo">Tales Roberto</h1>
+          <p className="subtitulo bloqueio-aviso">
+            <IconeCadeado /> Digite a senha para continuar de onde parou.
+          </p>
         </div>
         <form className="porta-form" onSubmit={(e) => void enviar(senha, e)}>
           <input className="so-leitor" type="email" name="username" autoComplete="username" value={email || EMAIL_DONO} readOnly tabIndex={-1} />

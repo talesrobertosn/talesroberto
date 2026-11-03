@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { aparelhos, desconectar, nomeDoAparelho, sair, trocarSenha, type Aparelho } from '../auth/sessao'
 import { modoDemo } from '../dados/repo'
 import { Carregando, Falha, Folha, useAviso, useDados } from '../ui/componentes'
-import { IconeAparelho, IconeSair } from '../ui/icones'
+import { IconeAparelho, IconeCadeado, IconeSair } from '../ui/icones'
 import { quando } from '../ui/formato'
 import { aplicarTema, temaSalvo, type Tema } from './tema'
-import { OPCOES_BLOQUEIO, definirMinutosBloqueio, minutosBloqueio } from '../auth/Bloqueio'
+import { OPCOES_BLOQUEIO, definirMinutosBloqueio, minutosBloqueio, trancarAgora } from '../auth/Bloqueio'
 
 export function Ajustes({ email }: { email: string }) {
   const [tema, setTema] = useState<Tema>(temaSalvo())
@@ -18,6 +18,27 @@ export function Ajustes({ email }: { email: string }) {
         <h1 className="titulo">Bunker</h1>
         {modoDemo && <p className="aviso">Modo demonstração: dados fictícios, só na memória deste navegador. Nada é salvo.</p>}
       </header>
+
+      <section className="painel lista sessao-botoes" aria-label="Sessão">
+        <button className="linha-lista" onClick={() => void sair('local').catch(() => location.reload())}>
+          <span className="linha-icone sessao-sair">
+            <IconeSair />
+          </span>
+          <span className="linha-principal">
+            <strong>Sair</strong>
+            <span>Desconecta este aparelho; para voltar, é preciso a senha</span>
+          </span>
+        </button>
+        <button className="linha-lista" onClick={trancarAgora}>
+          <span className="linha-icone">
+            <IconeCadeado />
+          </span>
+          <span className="linha-principal">
+            <strong>Trancar agora</strong>
+            <span>Esconde tudo e pede a senha, sem sair da conta</span>
+          </span>
+        </button>
+      </section>
 
       <section className="secao">
         <h2 className="secao-titulo">Aparência</h2>
@@ -147,9 +168,6 @@ function Aparelhos() {
       <div className="acoes">
         <button className="botao botao-secundario" disabled={outros.length === 0} onClick={() => setAlvo('outros')}>
           <IconeSair /> Desconectar os outros{outros.length > 0 && ` (${outros.length})`}
-        </button>
-        <button className="botao botao-fantasma" onClick={() => void sair('local').catch(() => {})}>
-          Sair deste aparelho
         </button>
       </div>
       <p className="discreto">

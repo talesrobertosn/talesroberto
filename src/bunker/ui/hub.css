@@ -2825,3 +2825,36 @@ mark {
   font-size: 12.5px;
   color: var(--perigo);
 }
+
+/* Ícone da caixa de envio com tamanho fixo (sem isso, o ícone da câmera esticava e espremia o texto). */
+.caixa-arquivos-alvo > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.caixa-arquivos[data-compacta='true'] .caixa-arquivos-alvo > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.bloqueio-aviso {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.bloqueio-aviso svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.sessao-botoes .linha-lista {
+  min-height: 64px;
+}
+
+.sessao-sair {
+  background: var(--perigo-suave);
+  color: var(--perigo);
+}
