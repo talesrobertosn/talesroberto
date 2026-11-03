@@ -472,8 +472,19 @@ export function repositorioSupabase(): Repositorio {
     },
 
     async salvarNo(n, id) {
-      const q = id ? db().from('projeto_nos').update(n).eq('id', id) : db().from('projeto_nos').insert(n)
-      return ok(await q.select('id, pai_id, titulo, nota, estado, ordem, prioridade, ranking').single()) as NoProjeto
+      const gravar = (campos: typeof n, colunas: string) => {
+        const q = id ? db().from('projeto_nos').update(campos).eq('id', id) : db().from('projeto_nos').insert(campos)
+        return q.select(colunas).single()
+      }
+      const r = await gravar(n, 'id, pai_id, titulo, nota, estado, ordem, prioridade, ranking')
+      // SQL da prioridade ainda não rodado: grava o resto sem as colunas novas.
+      if (r.error && /prioridade|ranking/.test(r.error.message)) {
+        const { prioridade: _p, ranking: _r, ...semNovas } = n
+        if (Object.keys(semNovas).length === 0) throw new Error('Para usar prioridade, rode no Supabase o SQL 20261103000600_prioridade_projetos.sql.')
+        const antigo = ok(await gravar(semNovas, 'id, pai_id, titulo, nota, estado, ordem')) as unknown as NoProjeto
+        return { ...antigo, prioridade: null, ranking: 0 }
+      }
+      return ok(r) as unknown as NoProjeto
     },
 
     async apagarNo(id) {

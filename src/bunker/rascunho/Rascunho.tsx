@@ -60,6 +60,9 @@ export function Rascunho() {
   const [evolucoes, setEvolucoes] = useState<Record<string, RascunhoEvolucao>>({})
   const [anteriores, setAnteriores] = useState<Record<string, RascunhoEvolucao>>({})
   const [dia, setDia] = useState(hojeLocal())
+  // Dia cujas evoluções estão na tela: enquanto for diferente do escolhido, o editor fica travado.
+  const [diaCarregado, setDiaCarregado] = useState<string | null>(null)
+  const pedido = useRef(0)
   const [atualId, setAtualId] = useState<string | null>(() => lerLocal<string | null>(CHAVE_ATUAL, null))
   const [erro, setErro] = useState<unknown>(null)
   const [situacao, setSituacao] = useState<'salvo' | 'salvando' | 'falhou'>('salvo')
@@ -72,8 +75,11 @@ export function Rascunho() {
 
   // ── Carregar ──────────────────────────────────────────────────────────
   const carregar = useCallback(async () => {
+    const meu = ++pedido.current
     try {
       const [lista, evs] = await Promise.all([repo.rascunhoPacientes(), repo.rascunhoEvolucoes(dia)])
+      // Trocou de dia de novo enquanto este carregava: esta resposta já não vale.
+      if (meu !== pedido.current) return
       // Texto que não chegou ao banco (internet caiu) volta do aparelho.
       const local = lerLocal<Record<string, string>>(CHAVE_LOCAL, {})
       const doDia: Record<string, RascunhoEvolucao> = {}
@@ -89,9 +95,10 @@ export function Rascunho() {
       setPacientes(lista)
       setEvolucoes(doDia)
       setAnteriores(ant)
+      setDiaCarregado(dia)
       setErro(null)
     } catch (e) {
-      setErro(e)
+      if (meu === pedido.current) setErro(e)
     }
   }, [dia])
 
@@ -110,9 +117,13 @@ export function Rascunho() {
     for (const [chave, { pid, dia: d, campos }] of lote) {
       try {
         const salvo = await repo.salvarRascunhoEvolucao(pid, d, campos)
+        // Só apaga a cópia do aparelho se ela for exatamente o texto que o banco confirmou
+        // (se digitou mais enquanto salvava, a cópia mais nova fica).
         const local = lerLocal<Record<string, string>>(CHAVE_LOCAL, {})
-        delete local[chave]
-        gravarLocal(CHAVE_LOCAL, local)
+        if (campos.texto == null || local[chave] === campos.texto) {
+          delete local[chave]
+          gravarLocal(CHAVE_LOCAL, local)
+        }
         if (d === dia) setEvolucoes((m) => ({ ...m, [pid]: { ...salvo, texto: m[pid]?.texto ?? salvo.texto } }))
       } catch {
         falhou = true
@@ -135,6 +146,7 @@ export function Rascunho() {
   }, [descarregar])
 
   const mudarEvolucao = (pid: string, campos: Partial<RascunhoEvolucao>, imediato = false) => {
+    if (diaCarregado !== dia) return
     const chave = `${pid}|${dia}`
     setEvolucoes((m) => ({
       ...m,
@@ -151,12 +163,17 @@ export function Rascunho() {
     relogio.current = window.setTimeout(() => void descarregar(), imediato ? 0 : ESPERA_MS)
   }
 
-  const salvarPaciente = async (p: RascunhoPaciente, campos: Partial<RascunhoPaciente>) => {
+  /** Grava na hora; se o banco recusar (sem internet), desfaz na tela e avisa. Devolve se deu certo. */
+  const salvarPaciente = async (p: RascunhoPaciente, campos: Partial<RascunhoPaciente>): Promise<boolean> => {
+    const antes = pacientes?.find((x) => x.id === p.id)
     setPacientes((l) => l && l.map((x) => (x.id === p.id ? { ...x, ...campos } : x)))
     try {
       await repo.salvarRascunhoPaciente(campos, p.id)
+      return true
     } catch (e) {
-      avisar((e as Error).message, 'erro')
+      if (antes) setPacientes((l) => l && l.map((x) => (x.id === p.id ? antes : x)))
+      avisar(`Não salvou: ${(e as Error).message}`, 'erro')
+      return false
     }
   }
 
@@ -294,8 +311,9 @@ export function Rascunho() {
 
               <textarea
                 key={`${atual.id}|${dia}`}
+                disabled={diaCarregado !== dia}
                 className="rascunho-texto"
-                placeholder={ontem ? 'Escreva a evolução de hoje… (ou traga a de ontem)' : 'Escreva a evolução…'}
+                placeholder={diaCarregado !== dia ? 'Carregando o dia…' : ontem ? 'Escreva a evolução de hoje… (ou traga a de ontem)' : 'Escreva a evolução…'}
                 value={texto}
                 autoFocus={!matchMedia('(max-width: 899px)').matches}
                 spellCheck
@@ -308,7 +326,7 @@ export function Rascunho() {
                   <span className="notas-ponto" aria-hidden="true" />
                   {situacao === 'salvo' ? 'Salvo' : situacao === 'falhou' ? 'Sem conexão · tentando de novo' : 'Salvando…'}
                 </span>
-                <BotaoDitado rotulo="Ditar" aoTexto={(t) => mudarEvolucao(atual.id, { texto: juntarDitado(texto, t), feito: false })} />
+                <BotaoDitado key={`${atual.id}|${dia}`} rotulo="Ditar" aoTexto={(t) => mudarEvolucao(atual.id, { texto: juntarDitado(texto, t), feito: false })} />
                 {!texto.trim() && ontem && (
                   <button className="botao botao-secundario botao-pequeno" onClick={() => mudarEvolucao(atual.id, { texto: ontem.texto, feito: false })}>
                     Trazer a de {ontem.dia === somarDias(dia, -1) ? 'ontem' : dataLonga(ontem.dia).toLowerCase()}
@@ -365,8 +383,8 @@ export function Rascunho() {
                 const novo = await repo.salvarRascunhoPaciente({ ...campos, ordem: lista.length })
                 setPacientes((l) => [...(l ?? []), novo])
                 setAtualId(novo.id)
-              } else {
-                await salvarPaciente(editando, campos)
+              } else if (!(await salvarPaciente(editando, campos))) {
+                return
               }
               setEditando(null)
             } catch (e) {
@@ -398,7 +416,7 @@ export function Rascunho() {
           }}
           aoAlta={async () => {
             setMenu(false)
-            await salvarPaciente(atual, { alta_em: new Date().toISOString() })
+            if (!(await salvarPaciente(atual, { alta_em: new Date().toISOString() }))) return
             setPacientes((l) => l && l.filter((x) => x.id !== atual.id))
             avisar(`${atual.nome.split(' ')[0]} recebeu alta e saiu da lista`)
           }}
