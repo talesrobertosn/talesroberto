@@ -36,12 +36,59 @@ export function posOperatorio(cirurgia: string | null): string | null {
 
 export const soDigitos = (t: string | null) => (t ?? '').replace(/\D/g, '')
 
-/** Link do WhatsApp: acrescenta o 55 quando o número parece brasileiro sem DDI. */
-export function linkWhatsapp(telefone: string | null): string | null {
+/** Link do WhatsApp: acrescenta o 55 quando o número parece brasileiro sem DDI; `texto` já vem escrito. */
+export function linkWhatsapp(telefone: string | null, texto?: string): string | null {
   let d = soDigitos(telefone)
   if (d.length < 10) return null
   if (d.length <= 11) d = '55' + d
-  return `https://wa.me/${d}`
+  return `https://wa.me/${d}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
+}
+
+// ── Aniversários ─────────────────────────────────────────────────────────
+
+/** Dias até o próximo aniversário (0 = hoje). 29/02 comemora em 28/02 nos anos comuns. */
+export function diasParaAniversario(nascimento: string | null): number | null {
+  if (!nascimento) return null
+  const [, m, d] = nascimento.split('-').map(Number)
+  const h = new Date()
+  const hoje = new Date(h.getFullYear(), h.getMonth(), h.getDate())
+  const naData = (ano: number) => {
+    const ehBissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0
+    return new Date(ano, m - 1, m === 2 && d === 29 && !ehBissexto ? 28 : d)
+  }
+  let alvo = naData(hoje.getFullYear())
+  if (alvo < hoje) alvo = naData(hoje.getFullYear() + 1)
+  return Math.round((alvo.getTime() - hoje.getTime()) / 86_400_000)
+}
+
+/** "hoje", "amanhã", "em 3 dias", "12/11" */
+export function quandoAniversario(nascimento: string | null): string | null {
+  const dias = diasParaAniversario(nascimento)
+  if (dias == null) return null
+  if (dias === 0) return 'hoje'
+  if (dias === 1) return 'amanhã'
+  if (dias <= 7) return `em ${dias} dias`
+  const [, m, d] = nascimento!.split('-')
+  return `${d}/${m}`
+}
+
+export const primeiroNome = (nome: string) => {
+  const p = nome.trim().split(/\s+/)[0] ?? ''
+  return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()
+}
+
+/** Mensagem de parabéns, gentil e formal, assinada pelo Dr. Tales. */
+export function mensagemParabens(nome: string) {
+  return [
+    `Olá, ${primeiroNome(nome)}! Tudo bem?`,
+    '',
+    'Hoje é o seu aniversário e eu não podia deixar de lembrar de você. Desejo de coração um novo ano de vida com muita saúde, alegria, conquistas e momentos especiais ao lado de quem você ama.',
+    '',
+    'Conte sempre comigo. Feliz aniversário! 🎉',
+    '',
+    'Um grande abraço,',
+    'Dr. Tales Roberto',
+  ].join('\n')
 }
 
 /** "Fábio" encontra "fabio"; telefone e documento por dígitos. */

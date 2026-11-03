@@ -4,7 +4,8 @@ import { rota } from '../app/rota'
 import { Carregando, Falha, useDados, Vazio } from '../ui/componentes'
 import { IconeBusca, IconeMais, IconePacientes, IconeSeta } from '../ui/icones'
 import { quando } from '../ui/formato'
-import { idade, normalizar, posOperatorio, soDigitos } from './util'
+import { diasParaAniversario, idade, normalizar, posOperatorio, quandoAniversario, soDigitos } from './util'
+import { CartaoAniversarios } from './Parabens'
 import type { PacienteResumo } from '../dados/tipos'
 
 type Ordem = 'recentes' | 'nome'
@@ -66,6 +67,8 @@ export function Pacientes() {
         />
       </div>
 
+      {dados && !busca && <CartaoAniversarios pacientes={dados} />}
+
       {erro != null && <Falha erro={erro} tentar={recarregar} />}
       {carregando && !dados && <Carregando linhas={4} />}
 
@@ -124,6 +127,9 @@ function LinhaPaciente({ p }: { p: PacienteResumo }) {
         {detalhes && <span className="linha-quebra">{detalhes}</span>}
       </span>
       <span className="linha-valor">
+        {(diasParaAniversario(p.nascimento) ?? 99) <= 7 && (
+          <span className="etiqueta etiqueta-aniversario">🎂 {quandoAniversario(p.nascimento)}</span>
+        )}
         {po && <span className="etiqueta etiqueta-verde">{po}</span>}
         {p.ultima_data && <small>{quando(p.ultima_data)}</small>}
       </span>

@@ -367,10 +367,12 @@
 
 .visor-imagem {
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  touch-action: pan-x pan-y pinch-zoom;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .visor-imagem img {
@@ -1206,18 +1208,8 @@ mark {
 }
 
 .visor-imagem img {
-  cursor: zoom-in;
-}
-
-.visor-imagem[data-zoom='true'] {
-  display: block;
-  -webkit-overflow-scrolling: touch;
-}
-
-.visor-imagem[data-zoom='true'] img {
-  max-width: none;
-  max-height: none;
-  cursor: zoom-out;
+  will-change: transform;
+  -webkit-user-drag: none;
 }
 
 .visor-dica {
@@ -1866,4 +1858,120 @@ mark {
   color: var(--verde-tinta);
   border-color: color-mix(in srgb, var(--verde-tinta) 40%, transparent);
   margin-left: 6px;
+}
+
+/* Aniversários */
+.aniversarios {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--raio-3);
+  background: var(--latao-suave);
+  border: 1px solid color-mix(in srgb, var(--latao) 30%, transparent);
+}
+
+.aniversarios-lista {
+  display: grid;
+  gap: 2px;
+}
+
+.aniversario {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.aniversario + .aniversario {
+  border-top: 1px solid color-mix(in srgb, var(--latao) 22%, transparent);
+}
+
+.etiqueta-aniversario {
+  background: var(--latao-suave);
+  color: var(--latao);
+}
+
+/* Linha do tempo organizada por mês; o cartão inteiro abre a evolução. */
+.linha-tempo-meses {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.linha-tempo-mes {
+  display: grid;
+  gap: 8px;
+}
+
+.evolucao-abrir {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  border-radius: inherit;
+  cursor: pointer;
+  z-index: 0;
+}
+
+.evolucao > :not(.evolucao-abrir) {
+  position: relative;
+  pointer-events: none;
+}
+
+.evolucao .evolucao-acima,
+.evolucao .evolucao-acima * {
+  pointer-events: auto;
+}
+
+.evolucao-texto {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.evolucao:active {
+  transform: scale(0.995);
+}
+
+.detalhe-cabecalho {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--raio-2);
+  background: var(--superficie-2);
+  border-left: 4px solid var(--linha-forte);
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+
+.detalhe-cabecalho strong {
+  font-size: 16px;
+  color: var(--tinta);
+}
+
+.detalhe-cabecalho[data-tipo='cirurgia'] {
+  border-left-color: var(--perigo);
+}
+
+.detalhe-cabecalho[data-tipo='raio-x'] {
+  border-left-color: var(--latao);
+}
+
+.detalhe-texto {
+  font-size: 16px;
+}
+
+.galeria-grande {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ficha-aniversario {
+  height: auto;
+  min-height: 28px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 0;
+  cursor: pointer;
+  justify-self: start;
+  white-space: normal;
 }
