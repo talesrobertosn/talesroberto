@@ -24,6 +24,9 @@ import {
   prepararArquivo,
   quandoAniversario,
   rotuloTipo,
+  ETIQUETAS_IMAGEM,
+  ehEtiquetaRetorno,
+  rotuloRetorno,
   soDigitos,
   tamanhoLegivel,
 } from './util'
@@ -147,7 +150,8 @@ export function PacienteFicha({ id }: { id: string }) {
           onChange={(e) => {
             const arquivos = [...(e.target.files ?? [])]
             e.target.value = ''
-            if (arquivos.length) setCompor({ tipo: 'raio-x', arquivos })
+            // Já operado: o raio-x novo é de retorno (numerado e com o PO); antes da cirurgia, raio-x simples.
+            if (arquivos.length) setCompor({ tipo: cirurgia && cirurgia < hojeLocal() ? 'retorno' : 'raio-x', arquivos })
           }}
         />
       </div>
@@ -180,6 +184,7 @@ export function PacienteFicha({ id }: { id: string }) {
                     <ItemEvolucao
                       key={e.id}
                       e={e}
+                      todas={evolucoes}
                       cirurgia={cirurgia}
                       links={links}
                       aoDetalhar={() => setDetalhe(e)}
@@ -197,6 +202,7 @@ export function PacienteFicha({ id }: { id: string }) {
       {compor && (
         <Compor
           paciente={p}
+          evolucoes={evolucoes}
           inicial={compor}
           aoFechar={() => setCompor(null)}
           aoSalvar={() => {
@@ -356,14 +362,16 @@ function Dados({
 function Miniatura({ a, url, aoAbrir }: { a: Arquivo; url?: string; aoAbrir: () => void }) {
   const pdf = a.tipo === 'application/pdf'
   return (
-    <button className="miniatura" onClick={aoAbrir} aria-label={pdf ? 'Abrir PDF' : 'Abrir imagem'}>
+    <button className="miniatura" onClick={aoAbrir} aria-label={`${pdf ? 'Abrir PDF' : 'Abrir imagem'}${a.legenda ? ` (${a.legenda})` : ''}`}>
       {pdf ? <span className="miniatura-pdf">PDF</span> : url ? <img src={url} alt="" loading="lazy" /> : <span className="esqueleto" />}
+      {a.legenda && <span className="miniatura-etiqueta">{a.legenda}</span>}
     </button>
   )
 }
 
 function ItemEvolucao({
   e,
+  todas,
   cirurgia,
   links,
   aoDetalhar,
@@ -371,6 +379,7 @@ function ItemEvolucao({
   aoAbrir,
 }: {
   e: Evolucao
+  todas: Evolucao[]
   cirurgia: string | null
   links: Record<string, string>
   aoDetalhar: () => void
@@ -378,11 +387,12 @@ function ItemEvolucao({
   aoAbrir: (i: number) => void
 }) {
   const po = poNaData(cirurgia, e)
+  const numeroRetorno = e.tipo === 'retorno' ? rotuloRetorno(todas, e.data, e.id).match(/^(\d+º retorno)/)?.[1] : null
   return (
     <li className="evolucao" data-tipo={e.tipo}>
       <button className="evolucao-abrir" onClick={aoDetalhar} aria-label={`Abrir ${rotuloTipo(e.tipo)} de ${dataBr(e.data)}`} />
       <div className="evolucao-topo">
-        <span className="evolucao-tipo">{rotuloTipo(e.tipo)}</span>
+        <span className="evolucao-tipo">{numeroRetorno ?? rotuloTipo(e.tipo)}</span>
         {po && <span className="etiqueta">{po}</span>}
         <span className="espaco" />
         <time className="discreto" dateTime={e.data}>
@@ -473,11 +483,13 @@ function DetalheEvolucao({
 
 function Compor({
   paciente,
+  evolucoes,
   inicial,
   aoFechar,
   aoSalvar,
 }: {
   paciente: Paciente
+  evolucoes: Evolucao[]
   inicial: { evolucao?: Evolucao; tipo?: TipoEvolucao; arquivos?: File[] }
   aoFechar: () => void
   aoSalvar: () => void
@@ -506,12 +518,25 @@ function Compor({
     )
   }, [ev])
   const [arquivos, setArquivos] = useState<File[]>(inicial.arquivos ?? [])
+  const [etiquetas, setEtiquetas] = useState<(string | null)[]>(() => (inicial.arquivos ?? []).map(() => null))
+  const retorno = rotuloRetorno(evolucoes, data, ev?.id)
+  /** Etiqueta que uma imagem nova recebe, pelo tipo da evolução. */
+  const etiquetaPadrao = (): string | null =>
+    tipo === 'retorno' ? retorno : tipo === 'cirurgia' ? 'Pós-op' : null
+  /** Clicou num chip: "Retorno" vira o rótulo completo calculado ("2º retorno · PO 6 sem"). */
+  const valorEtiqueta = (t: string) => (t === 'Retorno' ? retorno : t)
   const [previas, setPrevias] = useState<string[]>([])
   const [progresso, setProgresso] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [apagar, setApagar] = useState(false)
   const entrada = useRef<HTMLInputElement>(null)
   const avisar = useAviso()
+
+  // Mudou o tipo ou a data: imagens sem etiqueta (ou com a de retorno) acompanham o novo rótulo.
+  useEffect(() => {
+    setEtiquetas((l) => l.map((x) => (x == null || ehEtiquetaRetorno(x) ? etiquetaPadrao() : x)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tipo, data])
 
   useEffect(() => {
     const urls = arquivos.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : ''))
@@ -555,7 +580,7 @@ function Compor({
       for (let i = 0; i < arquivos.length; i++) {
         setProgresso(`Enviando ${i + 1} de ${arquivos.length} (${tamanhoLegivel(arquivos[i].size)}, original)…`)
         try {
-          await repo.enviarArquivo(paciente.id, salva.id, await prepararArquivo(arquivos[i]))
+          await repo.enviarArquivo(paciente.id, salva.id, { ...(await prepararArquivo(arquivos[i])), legenda: etiquetas[i] ?? null })
         } catch (err) {
           falhas.push((err as Error).message)
         }
@@ -567,7 +592,7 @@ function Compor({
       setErro((err as Error).message)
       setProgresso(null)
     }
-  }, [arquivos, avisar, aoSalvar, data, ev, paciente, texto, tipo, hospital, cidade, codigo, subarea, residencia])
+  }, [arquivos, etiquetas, avisar, aoSalvar, data, ev, paciente, texto, tipo, hospital, cidade, codigo, subarea, residencia])
 
   const confirmarApagar = async () => {
     if (!ev) return
@@ -679,16 +704,39 @@ function Compor({
 
         <div className="galeria">
           {arquivos.map((_, i) => (
-            <div key={i} className="miniatura">
-              {previas[i] ? <img src={previas[i]} alt="" /> : <span className="miniatura-pdf">PDF</span>}
-              <button
-                type="button"
-                className="miniatura-tirar"
-                aria-label="Tirar"
-                onClick={() => setArquivos((l) => l.filter((_, j) => j !== i))}
-              >
-                ×
-              </button>
+            <div key={i} className="anexo">
+              <div className="miniatura">
+                {previas[i] ? <img src={previas[i]} alt="" /> : <span className="miniatura-pdf">PDF</span>}
+                <button
+                  type="button"
+                  className="miniatura-tirar"
+                  aria-label="Tirar"
+                  onClick={() => {
+                    setArquivos((l) => l.filter((_, j) => j !== i))
+                    setEtiquetas((l) => l.filter((_, j) => j !== i))
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="anexo-etiquetas" role="group" aria-label="Etiqueta da imagem">
+                {ETIQUETAS_IMAGEM.map((t) => {
+                  const ativo = t === 'Retorno' ? ehEtiquetaRetorno(etiquetas[i]) : etiquetas[i] === t
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={ativo}
+                      onClick={() => setEtiquetas((l) => l.map((x, j) => (j === i ? (ativo ? null : valorEtiqueta(t)) : x)))}
+                    >
+                      {t}
+                    </button>
+                  )
+                })}
+              </div>
+              {etiquetas[i] && etiquetas[i] !== 'Pré-op' && etiquetas[i] !== 'Pós-op' && etiquetas[i] !== 'Controle' && (
+                <span className="anexo-rotulo">{etiquetas[i]}</span>
+              )}
             </div>
           ))}
           <button type="button" className="miniatura miniatura-adicionar" onClick={() => entrada.current?.click()}>
@@ -705,6 +753,7 @@ function Compor({
               const novos = [...(e.target.files ?? [])]
               e.target.value = ''
               setArquivos((l) => [...l, ...novos])
+              setEtiquetas((l) => [...l, ...novos.map(() => etiquetaPadrao())])
             }}
           />
         </div>
@@ -802,6 +851,7 @@ function Visor({
         <div className="visor-janela">
           <div className="visor-barra">
             <span className="visor-contagem">
+              {a.legenda ? `${a.legenda} · ` : ''}
               {indice + 1} de {lista.length}
               <small>
                 Original

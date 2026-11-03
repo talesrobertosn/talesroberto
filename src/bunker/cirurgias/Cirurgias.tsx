@@ -1,11 +1,23 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { repo } from '../dados/repo'
 import { rota } from '../app/rota'
 import type { Cirurgia, SubareaCirurgia } from '../dados/tipos'
 import { Carregando, Falha, Folha, useAviso, useDados, Vazio } from '../ui/componentes'
-import { IconeLixo, IconeMais, IconeSeta } from '../ui/icones'
+import { IconeCamera, IconeLixo, IconeMais, IconeSeta } from '../ui/icones'
 import { hojeLocal } from '../ui/formato'
-import { dataBr, hospitaisConhecidos, lembrarHospital } from '../pacientes/util'
+import {
+  CIDADE_PADRAO,
+  cidadeDoHospital,
+  dataBr,
+  dataParaBanco,
+  hospitaisConhecidos,
+  lembrarHospital,
+  mascaraData,
+  mascaraTelefone,
+  normalizar,
+  prepararArquivo,
+  ETIQUETAS_IMAGEM,
+} from '../pacientes/util'
 
 // Livro de cirurgias: quantas por semana, mês e ano, por subárea, e as da residência médica à parte.
 
@@ -259,6 +271,8 @@ function Barras({ itens }: { itens: { rotulo: string; n: number; titulo: string 
   )
 }
 
+type ModoPaciente = 'novo' | 'existente' | 'sem'
+
 function RegistroCirurgia({
   cirurgia,
   aoFechar,
@@ -273,8 +287,23 @@ function RegistroCirurgia({
   const [residencia, setResidencia] = useState(cirurgia?.residencia ?? residenciaPadrao())
   const [descricao, setDescricao] = useState(cirurgia?.descricao ?? '')
   const [hospital, setHospital] = useState(cirurgia?.hospital ?? '')
+  const [codigo, setCodigo] = useState('')
+  // Paciente: escolhe um existente, cadastra um novo junto, ou registra sem paciente.
+  const { dados: pacientes } = useDados(() => repo.pacientes().catch(() => []))
+  const [modo, setModo] = useState<ModoPaciente>(cirurgia ? (cirurgia.paciente_id ? 'existente' : 'sem') : 'novo')
+  const [pacienteId, setPacienteId] = useState<string | null>(cirurgia?.paciente_id ?? null)
+  const [nome, setNome] = useState('')
+  const [nascimento, setNascimento] = useState('')
+  const [telefone, setTelefone] = useState('')
+  const [documento, setDocumento] = useState('')
+  const [maisDados, setMaisDados] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [apagar, setApagar] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const [anexos, setAnexos] = useState<{ arquivo: File; etiqueta: string | null; previa: string }[]>([])
+  const [progresso, setProgresso] = useState<string | null>(null)
+  const entradaPre = useRef<HTMLInputElement>(null)
+  const entradaPos = useRef<HTMLInputElement>(null)
   const avisar = useAviso()
   const ontem = (() => {
     const d = new Date()
@@ -282,20 +311,104 @@ function RegistroCirurgia({
     return iso(d)
   })()
 
+  const escolhido = pacientes?.find((p) => p.id === pacienteId) ?? null
+  const termo = normalizar(nome.trim())
+  const parecidos = termo.length >= 2 ? (pacientes ?? []).filter((p) => normalizar(p.nome).includes(termo)).slice(0, 5) : []
+  const jaLigada = Boolean(cirurgia?.evolucao_id)
+
+  const limparPaciente = () => {
+    setPacienteId(null)
+    setNome('')
+    setNascimento('')
+    setTelefone('')
+    setDocumento('')
+    setCodigo('')
+  }
+
+  const anexar = (fs: File[], etiqueta: string) =>
+    setAnexos((l) => [
+      ...l,
+      ...fs.map((arquivo) => ({ arquivo, etiqueta, previa: arquivo.type.startsWith('image/') ? URL.createObjectURL(arquivo) : '' })),
+    ])
+
+  /** Sobe as radiografias anexadas para a evolução da cirurgia, com a etiqueta de cada uma. */
+  const enviarAnexos = async (pacienteDaCirurgia: string, evolucaoId: string) => {
+    let falhas = 0
+    for (let i = 0; i < anexos.length; i++) {
+      setProgresso(`Enviando radiografia ${i + 1} de ${anexos.length}…`)
+      try {
+        const envio = await prepararArquivo(anexos[i].arquivo)
+        await repo.enviarArquivo(pacienteDaCirurgia, evolucaoId, { ...envio, legenda: anexos[i].etiqueta })
+      } catch {
+        falhas++
+      }
+    }
+    setProgresso(null)
+    if (falhas) avisar(`${falhas} radiografia${falhas > 1 ? 's' : ''} não subiu. Anexe de novo pela ficha.`, 'erro')
+  }
+
   const salvar = async (continuar: boolean) => {
+    setErro(null)
+    const nasc = dataParaBanco(nascimento)
+    if (nasc === 'invalida') return setErro('Data de nascimento inválida. Use dd/mm/aaaa.')
+    if (modo === 'novo' && !nome.trim() && !jaLigada) return setErro('Escreva o nome do paciente, escolha um existente ou marque "Sem paciente".')
+    if (modo === 'existente' && !pacienteId && !jaLigada) return setErro('Escolha o paciente na lista.')
     setSalvando(true)
     try {
-      await repo.salvarCirurgia(
-        { data, subarea, residencia, descricao: descricao.trim() || null, hospital: hospital.trim() || null },
-        cirurgia?.id,
-      )
+      const desc = descricao.trim() || null
+      const hosp = hospital.trim() || null
+      const campos = { data, subarea, residencia, descricao: desc, hospital: hosp }
+
+      if (jaLigada || modo === 'sem') {
+        // Já ligada a uma evolução (edita os dois) ou contagem rápida sem paciente.
+        await repo.salvarCirurgia(campos, cirurgia?.id)
+        if (cirurgia?.evolucao_id) {
+          await repo.salvarEvolucao({ data, hospital: hosp, texto: desc ?? '' }, cirurgia.evolucao_id)
+          if (cirurgia.paciente_id && anexos.length) await enviarAnexos(cirurgia.paciente_id, cirurgia.evolucao_id)
+        }
+      } else {
+        let pid = modo === 'existente' ? pacienteId! : null
+        if (!pid) {
+          const novo = await repo.salvarPaciente({
+            nome: nome.trim().replace(/\s+/g, ' '),
+            nascimento: nasc,
+            telefone: telefone.trim() || null,
+            documento: documento.trim() || null,
+            diagnostico: desc,
+            observacoes: null,
+          })
+          pid = novo.id
+        }
+        const cidade = hosp ? cidadeDoHospital(hosp) ?? CIDADE_PADRAO : codigo.trim() ? CIDADE_PADRAO : null
+        const ev = await repo.salvarEvolucao({
+          paciente_id: pid,
+          tipo: 'cirurgia',
+          data,
+          texto: desc ?? '',
+          hospital: hosp,
+          cidade,
+          codigo_atendimento: codigo.trim() || null,
+        })
+        if (cirurgia) {
+          // Cirurgia antiga sem paciente: passa a apontar para a evolução nova.
+          await repo.salvarCirurgia({ ...campos, paciente_id: pid, evolucao_id: ev.id }, cirurgia.id)
+        } else {
+          await repo.salvarCirurgiaDaEvolucao({ ...campos, paciente_id: pid, evolucao_id: ev.id })
+        }
+        lembrarHospital(hosp, cidade)
+        if (anexos.length) await enviarAnexos(pid, ev.id)
+      }
       lembrarResidencia(residencia)
-      lembrarHospital(hospital.trim() || null, null)
-      avisar(cirurgia ? 'Cirurgia atualizada' : 'Cirurgia registrada')
-      if (continuar) setDescricao('')
+      if (modo === 'sem') lembrarHospital(hosp, null)
+      avisar(cirurgia ? 'Cirurgia atualizada' : modo === 'sem' ? 'Cirurgia registrada' : 'Cirurgia registrada na ficha do paciente')
+      if (continuar) {
+        setDescricao('')
+        limparPaciente()
+        setAnexos([])
+      }
       aoSalvar(continuar)
     } catch (e) {
-      avisar((e as Error).message, 'erro')
+      setErro((e as Error).message)
     } finally {
       setSalvando(false)
     }
@@ -304,6 +417,132 @@ function RegistroCirurgia({
   return (
     <Folha aberta aoFechar={aoFechar} titulo={cirurgia ? 'Cirurgia' : 'Registrar cirurgia'}>
       <div className="pilha">
+        {/* ── Paciente ── */}
+        {jaLigada ? (
+          <div className="paciente-escolhido">
+            <span className="linha-principal">
+              <span>Paciente</span>
+              <strong>{escolhido?.nome ?? 'Paciente da ficha'}</strong>
+            </span>
+            {cirurgia?.paciente_id && (
+              <a className="botao botao-secundario botao-pequeno" href={rota(`/pacientes/${cirurgia.paciente_id}`)}>
+                Abrir ficha
+              </a>
+            )}
+          </div>
+        ) : (
+          <div className="pilha" style={{ gap: 8 }}>
+            <div className="segmentado segmentado-largo" role="group" aria-label="Paciente">
+              <button
+                type="button"
+                aria-pressed={modo !== 'sem'}
+                onClick={() => setModo(pacienteId ? 'existente' : 'novo')}
+              >
+                Com paciente
+              </button>
+              <button type="button" aria-pressed={modo === 'sem'} onClick={() => setModo('sem')}>
+                Sem paciente
+              </button>
+            </div>
+
+            {modo !== 'sem' &&
+              (escolhido ? (
+                <div className="paciente-escolhido">
+                  <span className="linha-principal">
+                    <span>Paciente já cadastrado</span>
+                    <strong>{escolhido.nome}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="botao botao-fantasma botao-pequeno"
+                    onClick={() => {
+                      limparPaciente()
+                      setModo('novo')
+                    }}
+                  >
+                    Trocar
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label className="campo">
+                    <span className="campo-rotulo">Nome do paciente</span>
+                    <input
+                      className="entrada"
+                      autoFocus={!cirurgia}
+                      autoCapitalize="words"
+                      autoComplete="off"
+                      maxLength={160}
+                      placeholder="Digite para achar ou cadastrar"
+                      value={nome}
+                      onChange={(e) => {
+                        setNome(e.target.value)
+                        setModo('novo')
+                      }}
+                    />
+                  </label>
+                  {parecidos.length > 0 && (
+                    <div className="sugestoes" role="listbox" aria-label="Pacientes já cadastrados">
+                      {parecidos.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          className="sugestao"
+                          onClick={() => {
+                            setPacienteId(p.id)
+                            setModo('existente')
+                          }}
+                        >
+                          <strong>{p.nome}</strong>
+                          <span>{[p.diagnostico, p.telefone].filter(Boolean).join(' · ') || 'já cadastrado'}</span>
+                        </button>
+                      ))}
+                      <span className="discreto sugestoes-dica">Ou continue digitando para cadastrar um paciente novo.</span>
+                    </div>
+                  )}
+                  {nome.trim() && parecidos.length === 0 && <p className="discreto">Paciente novo: será cadastrado junto com a cirurgia.</p>}
+                  {nome.trim() &&
+                    (maisDados ? (
+                      <div className="grade-campos">
+                        <label className="campo">
+                          <span className="campo-rotulo">Nascimento</span>
+                          <input
+                            className="entrada"
+                            inputMode="numeric"
+                            placeholder="dd/mm/aaaa"
+                            value={nascimento}
+                            onChange={(e) => setNascimento(mascaraData(e.target.value))}
+                          />
+                        </label>
+                        <label className="campo">
+                          <span className="campo-rotulo">Telefone</span>
+                          <input
+                            className="entrada"
+                            type="tel"
+                            inputMode="tel"
+                            placeholder="(41) 99999-0000"
+                            value={telefone}
+                            onChange={(e) => setTelefone(mascaraTelefone(e.target.value))}
+                          />
+                        </label>
+                        <label className="campo">
+                          <span className="campo-rotulo">Documento</span>
+                          <input className="entrada" maxLength={60} placeholder="CPF, RG, prontuário" value={documento} onChange={(e) => setDocumento(e.target.value)} />
+                        </label>
+                      </div>
+                    ) : (
+                      <button type="button" className="botao botao-fantasma botao-pequeno" style={{ justifySelf: 'start' }} onClick={() => setMaisDados(true)}>
+                        <IconeMais /> Nascimento, telefone, documento (opcional)
+                      </button>
+                    ))}
+                </>
+              ))}
+          </div>
+        )}
+
+        {/* ── Cirurgia ── */}
         <div className="linha" style={{ flexWrap: 'wrap', gap: 6 }}>
           <button type="button" className="pilula" aria-pressed={data === hojeLocal()} onClick={() => setData(hojeLocal())}>
             Hoje
@@ -325,9 +564,9 @@ function RegistroCirurgia({
             Subárea
           </p>
           <div className="fichas-opcao" role="group" aria-label="Subárea">
-            {SUBAREAS.map((s) => (
-              <button key={s.valor} type="button" className="pilula" aria-pressed={subarea === s.valor} onClick={() => setSubarea(s.valor)}>
-                {s.rotulo}
+            {SUBAREAS.map((x) => (
+              <button key={x.valor} type="button" className="pilula" aria-pressed={subarea === x.valor} onClick={() => setSubarea(x.valor)}>
+                {x.rotulo}
               </button>
             ))}
           </div>
@@ -340,7 +579,7 @@ function RegistroCirurgia({
           </span>
         </label>
         <label className="campo">
-          <span className="campo-rotulo">Descrição (opcional)</span>
+          <span className="campo-rotulo">Procedimento (opcional)</span>
           <input
             className="entrada"
             placeholder="Ex.: patela, fêmur, artroscopia"
@@ -350,30 +589,101 @@ function RegistroCirurgia({
             onChange={(e) => setDescricao(e.target.value)}
           />
         </label>
-        <label className="campo">
-          <span className="campo-rotulo">Hospital (opcional)</span>
-          <input
-            className="entrada"
-            list="hospitais-cirurgia"
-            autoComplete="off"
-            maxLength={160}
-            value={hospital}
-            onChange={(e) => setHospital(e.target.value)}
-          />
-          <datalist id="hospitais-cirurgia">
-            {Object.keys(hospitaisConhecidos()).map((h) => (
-              <option key={h} value={h} />
+        <div className="grade-campos">
+          <label className="campo">
+            <span className="campo-rotulo">Hospital (opcional)</span>
+            <input
+              className="entrada"
+              list="hospitais-cirurgia"
+              autoComplete="off"
+              maxLength={160}
+              value={hospital}
+              onChange={(e) => setHospital(e.target.value)}
+            />
+            <datalist id="hospitais-cirurgia">
+              {Object.keys(hospitaisConhecidos()).map((h) => (
+                <option key={h} value={h} />
+              ))}
+            </datalist>
+          </label>
+          {modo !== 'sem' && !jaLigada && (
+            <label className="campo">
+              <span className="campo-rotulo">Código de atendimento</span>
+              <input className="entrada" autoComplete="off" maxLength={60} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+            </label>
+          )}
+        </div>
+
+        {/* ── Radiografias ── */}
+        {modo !== 'sem' || jaLigada ? (
+          <div className="pilha" style={{ gap: 8 }}>
+            <p className="campo-rotulo">Radiografias (opcional)</p>
+            <div className="acoes-grandes">
+              <button type="button" className="botao botao-secundario" onClick={() => entradaPre.current?.click()}>
+                <IconeCamera /> Raio-x pré-op
+              </button>
+              <button type="button" className="botao botao-secundario" onClick={() => entradaPos.current?.click()}>
+                <IconeCamera /> Raio-x pós-op
+              </button>
+            </div>
+            {[
+              [entradaPre, 'Pré-op'],
+              [entradaPos, 'Pós-op'],
+            ].map(([ref, et]) => (
+              <input
+                key={et as string}
+                ref={ref as React.RefObject<HTMLInputElement>}
+                type="file"
+                accept="image/*,application/pdf"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const fs = [...(e.target.files ?? [])]
+                  e.target.value = ''
+                  anexar(fs, et as string)
+                }}
+              />
             ))}
-          </datalist>
-        </label>
-        {cirurgia?.paciente_id && (
-          <a className="botao botao-secundario" href={rota(`/pacientes/${cirurgia.paciente_id}`)}>
-            Abrir a ficha do paciente
-          </a>
+            {anexos.length > 0 && (
+              <div className="galeria">
+                {anexos.map((x, i) => (
+                  <div key={i} className="anexo">
+                    <div className="miniatura">
+                      {x.previa ? <img src={x.previa} alt="" /> : <span className="miniatura-pdf">PDF</span>}
+                      <button type="button" className="miniatura-tirar" aria-label="Tirar" onClick={() => setAnexos((l) => l.filter((_, j) => j !== i))}>
+                        ×
+                      </button>
+                    </div>
+                    <div className="anexo-etiquetas" role="group" aria-label="Etiqueta">
+                      {ETIQUETAS_IMAGEM.filter((t) => t !== 'Retorno').map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          aria-pressed={x.etiqueta === t}
+                          onClick={() => setAnexos((l) => l.map((y, j) => (j === i ? { ...y, etiqueta: y.etiqueta === t ? null : t } : y)))}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="discreto">Sobem no original, sem perder qualidade, e ficam na ficha do paciente.</p>
+          </div>
+        ) : (
+          <p className="discreto">Para anexar radiografias, registre com paciente.</p>
+        )}
+
+        {erro && (
+          <p className="erro" role="alert">
+            {erro}
+          </p>
         )}
         <div className="acoes-grandes">
           <button className="botao botao-primario botao-grande" disabled={salvando} onClick={() => void salvar(false)}>
-            {salvando ? 'Salvando…' : 'Salvar'}
+            {progresso ?? (salvando ? 'Salvando…' : 'Salvar')}
           </button>
           {!cirurgia && (
             <button className="botao botao-secundario botao-grande" disabled={salvando} onClick={() => void salvar(true)}>
@@ -389,7 +699,7 @@ function RegistroCirurgia({
                 onClick={async () => {
                   try {
                     await repo.apagarCirurgia(cirurgia.id)
-                    avisar('Cirurgia apagada')
+                    avisar('Cirurgia apagada do livro')
                     aoSalvar(false)
                   } catch (e) {
                     avisar((e as Error).message, 'erro')
@@ -404,9 +714,10 @@ function RegistroCirurgia({
             </div>
           ) : (
             <button className="botao botao-fantasma notas-apagar" onClick={() => setApagar(true)}>
-              <IconeLixo /> Apagar registro
+              <IconeLixo /> Apagar do livro de cirurgias
             </button>
           ))}
+        {cirurgia?.evolucao_id && <p className="discreto">Apagar aqui tira só a contagem; a evolução continua na ficha do paciente.</p>}
       </div>
     </Folha>
   )

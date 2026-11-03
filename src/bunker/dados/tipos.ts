@@ -184,7 +184,15 @@ export type Evolucao = {
 export type NovaEvolucao = Pick<Evolucao, 'paciente_id' | 'data' | 'tipo' | 'texto' | 'hospital' | 'cidade' | 'codigo_atendimento'>
 
 /** Arquivo pronto para subir: a imagem já reduzida no aparelho e a miniatura da linha do tempo. */
-export type EnvioArquivo = { principal: Blob; miniatura: Blob | null; tipo: string; largura: number | null; altura: number | null }
+export type EnvioArquivo = {
+  principal: Blob
+  miniatura: Blob | null
+  tipo: string
+  largura: number | null
+  altura: number | null
+  /** Etiqueta da imagem: 'Pré-op', 'Pós-op', 'Controle'… */
+  legenda?: string | null
+}
 
 export type SubareaCirurgia =
   | 'trauma'

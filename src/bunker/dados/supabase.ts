@@ -401,6 +401,7 @@ export function repositorioSupabase(): Repositorio {
             bytes: envio.principal.size,
             largura: envio.largura,
             altura: envio.altura,
+            legenda: envio.legenda ?? null,
           })
           .select('*')
           .single(),

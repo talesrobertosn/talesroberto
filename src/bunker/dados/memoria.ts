@@ -555,7 +555,7 @@ export function repositorioMemoria(): Repositorio {
         bytes: envio.principal.size,
         largura: envio.largura,
         altura: envio.altura,
-        legenda: null,
+        legenda: envio.legenda ?? null,
         criado_em: new Date().toISOString(),
       }
       b.arquivos.push(a)
