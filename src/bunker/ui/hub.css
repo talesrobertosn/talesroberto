@@ -331,7 +331,7 @@
   inset: 0;
   z-index: 80;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   background: #070808;
   color: #f1efe9;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
@@ -1193,4 +1193,36 @@ mark {
 
 .evolucao-topo time {
   white-space: nowrap;
+}
+
+.visor-contagem {
+  display: grid;
+  line-height: 1.25;
+}
+
+.visor-contagem small {
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+
+.visor-imagem img {
+  cursor: zoom-in;
+}
+
+.visor-imagem[data-zoom='true'] {
+  display: block;
+  -webkit-overflow-scrolling: touch;
+}
+
+.visor-imagem[data-zoom='true'] img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.visor-dica {
+  text-align: center;
+  font-size: 12px;
+  opacity: 0.6;
+  padding: 6px 12px 0;
 }

@@ -62,11 +62,39 @@ export const TIPOS: { valor: TipoEvolucao; rotulo: string }[] = [
 export const rotuloTipo = (t: TipoEvolucao) => TIPOS.find((x) => x.valor === t)?.rotulo ?? t
 
 // ── Imagens ──────────────────────────────────────────────────────────────
-// A foto do iPhone (3–6 MB) é reduzida no aparelho antes de subir: o lado maior fica com até
-// 2560 px (o suficiente para ler um raio-x com zoom) e a miniatura com 480 px.
+// O arquivo vai para o banco EXATAMENTE como saiu do celular: mesma resolução, mesmos bytes,
+// sem recompressão (Tales, 03/11/2026: raio-x tem que ficar inteiro). Só a miniatura da linha
+// do tempo é uma cópia pequena, para a ficha abrir rápido.
 
-const LADO_MAXIMO = 2560
 const LADO_MINIATURA = 480
+/** Limite do bucket "pacientes" (25 MB). Foto do iPhone tem 2–8 MB. */
+export const TAMANHO_MAXIMO = 25 * 1024 * 1024
+
+const TIPOS_POR_EXTENSAO: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  pdf: 'application/pdf',
+}
+
+/** Tipo do arquivo: o informado pelo navegador ou, se vier vazio, o da extensão. */
+export function tipoDoArquivo(arquivo: File): string {
+  if (arquivo.type) return arquivo.type
+  const ext = arquivo.name.split('.').pop()?.toLowerCase() ?? ''
+  return TIPOS_POR_EXTENSAO[ext] ?? 'application/octet-stream'
+}
+
+export const extensaoDoTipo = (tipo: string) =>
+  Object.entries(TIPOS_POR_EXTENSAO).find(([, t]) => t === tipo)?.[0].replace('jpeg', 'jpg') ?? 'bin'
+
+export function tamanhoLegivel(bytes: number | null) {
+  if (bytes == null) return ''
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+}
 
 async function carregarBitmap(arquivo: Blob): Promise<ImageBitmap | HTMLImageElement> {
   if ('createImageBitmap' in window) {
@@ -88,30 +116,34 @@ async function carregarBitmap(arquivo: Blob): Promise<ImageBitmap | HTMLImageEle
   }
 }
 
-function desenhar(fonte: ImageBitmap | HTMLImageElement, ladoMaximo: number, qualidade: number) {
+function miniatura(fonte: ImageBitmap | HTMLImageElement) {
   const w = 'naturalWidth' in fonte ? fonte.naturalWidth : fonte.width
   const h = 'naturalHeight' in fonte ? fonte.naturalHeight : fonte.height
-  const escala = Math.min(1, ladoMaximo / Math.max(w, h))
-  const largura = Math.max(1, Math.round(w * escala))
-  const altura = Math.max(1, Math.round(h * escala))
+  const escala = Math.min(1, LADO_MINIATURA / Math.max(w, h))
   const c = document.createElement('canvas')
-  c.width = largura
-  c.height = altura
+  c.width = Math.max(1, Math.round(w * escala))
+  c.height = Math.max(1, Math.round(h * escala))
   const ctx = c.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(fonte, 0, 0, largura, altura)
-  return new Promise<{ blob: Blob; largura: number; altura: number }>((ok, falha) =>
-    c.toBlob((b) => (b ? ok({ blob: b, largura, altura }) : falha(new Error('Não foi possível ler a imagem.'))), 'image/jpeg', qualidade),
+  ctx.drawImage(fonte, 0, 0, c.width, c.height)
+  return new Promise<{ blob: Blob | null; largura: number; altura: number }>((ok) =>
+    c.toBlob((b) => ok({ blob: b, largura: w, altura: h }), 'image/jpeg', 0.8),
   )
 }
 
 export async function prepararArquivo(arquivo: File): Promise<EnvioArquivo> {
-  if (arquivo.type === 'application/pdf') {
-    return { principal: arquivo, miniatura: null, tipo: 'application/pdf', largura: null, altura: null }
+  const tipo = tipoDoArquivo(arquivo)
+  if (arquivo.size > TAMANHO_MAXIMO)
+    throw new Error(`${arquivo.name} tem ${tamanhoLegivel(arquivo.size)}; o limite é ${tamanhoLegivel(TAMANHO_MAXIMO)}.`)
+  const base = { principal: arquivo as Blob, tipo, miniatura: null, largura: null, altura: null }
+  if (!tipo.startsWith('image/')) return base
+  // A miniatura é opcional: se o navegador não abrir o formato (ex.: HEIC fora do Safari), o original sobe mesmo assim.
+  try {
+    const fonte = await carregarBitmap(arquivo)
+    const m = await miniatura(fonte)
+    if ('close' in fonte) fonte.close()
+    return { ...base, miniatura: m.blob, largura: m.largura, altura: m.altura }
+  } catch {
+    return base
   }
-  const fonte = await carregarBitmap(arquivo)
-  const principal = await desenhar(fonte, LADO_MAXIMO, 0.86)
-  const miniatura = await desenhar(fonte, LADO_MINIATURA, 0.78)
-  if ('close' in fonte) fonte.close()
-  return { principal: principal.blob, miniatura: miniatura.blob, tipo: 'image/jpeg', largura: principal.largura, altura: principal.altura }
 }

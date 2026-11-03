@@ -6,7 +6,7 @@ import { IconeCamera, IconeCopiar, IconeLixo, IconeMais, IconeReticencias, Icone
 import { hojeLocal, quando } from '../ui/formato'
 import type { Arquivo, Evolucao, Paciente, TipoEvolucao } from '../dados/tipos'
 import { iniciais } from './Pacientes'
-import { TIPOS, dataBr, diasDesde, idade, linkWhatsapp, posOperatorio, prepararArquivo, rotuloTipo, soDigitos } from './util'
+import { TIPOS, dataBr, diasDesde, idade, linkWhatsapp, posOperatorio, prepararArquivo, rotuloTipo, soDigitos, tamanhoLegivel } from './util'
 
 async function carregar(id: string) {
   const [paciente, evolucoes] = await Promise.all([repo.paciente(id), repo.evolucoes(id)])
@@ -337,16 +337,16 @@ function Compor({
     try {
       setProgresso('Salvando…')
       const salva = await repo.salvarEvolucao({ paciente_id: paciente.id, tipo, data, texto: texto.trim() }, ev?.id)
-      let falhas = 0
+      const falhas: string[] = []
       for (let i = 0; i < arquivos.length; i++) {
-        setProgresso(`Enviando ${i + 1} de ${arquivos.length}…`)
+        setProgresso(`Enviando ${i + 1} de ${arquivos.length} (${tamanhoLegivel(arquivos[i].size)}, original)…`)
         try {
           await repo.enviarArquivo(paciente.id, salva.id, await prepararArquivo(arquivos[i]))
-        } catch {
-          falhas++
+        } catch (err) {
+          falhas.push((err as Error).message)
         }
       }
-      if (falhas) avisar(`${falhas} ${falhas === 1 ? 'arquivo não subiu' : 'arquivos não subiram'}. Tente anexar de novo.`, 'erro')
+      if (falhas.length) avisar(`Não subiu: ${falhas[0]}${falhas.length > 1 ? ` (+${falhas.length - 1})` : ''}`, 'erro')
       else avisar(ev ? 'Evolução atualizada' : 'Evolução salva')
       aoSalvar()
     } catch (err) {
@@ -470,11 +470,13 @@ function Visor({
 }) {
   const a = lista[indice]
   const [confirmar, setConfirmar] = useState(false)
+  const [zoom, setZoom] = useState(false)
   const toque = useRef<number | null>(null)
   const url = links[a.caminho]
 
   useEffect(() => {
     setConfirmar(false)
+    setZoom(false)
   }, [indice])
 
   useEffect(() => {
@@ -497,6 +499,11 @@ function Visor({
         <div className="visor-barra">
           <span className="visor-contagem">
             {indice + 1} de {lista.length}
+            <small>
+              Original
+              {a.largura && a.altura ? ` · ${a.largura}×${a.altura}` : ''}
+              {a.bytes ? ` · ${tamanhoLegivel(a.bytes)}` : ''}
+            </small>
           </span>
           <span className="espaco" />
           {url && (
@@ -519,7 +526,8 @@ function Visor({
         </div>
         <div
           className="visor-imagem"
-          onTouchStart={(e) => (toque.current = e.touches.length === 1 ? e.touches[0].clientX : null)}
+          data-zoom={zoom}
+          onTouchStart={(e) => (toque.current = !zoom && e.touches.length === 1 ? e.touches[0].clientX : null)}
           onTouchEnd={(e) => {
             if (toque.current == null) return
             const dx = e.changedTouches[0].clientX - toque.current
@@ -533,11 +541,17 @@ function Visor({
               Abrir PDF
             </a>
           ) : url ? (
-            <img src={url} alt="" />
+            <img
+              src={url}
+              alt=""
+              onClick={() => setZoom((z) => !z)}
+              title={zoom ? 'Toque para caber na tela' : 'Toque para ver no tamanho real'}
+            />
           ) : (
             <span className="discreto">Carregando…</span>
           )}
         </div>
+        <p className="visor-dica">{zoom ? 'Tamanho real · arraste para percorrer · toque para voltar' : 'Toque na imagem para ver no tamanho real'}</p>
         {lista.length > 1 && (
           <div className="visor-navegar">
             <button className="botao botao-fantasma visor-botao" disabled={indice === 0} onClick={() => aoMudar(indice - 1)}>

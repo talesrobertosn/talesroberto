@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { extensaoDoTipo } from '../pacientes/util'
 import type {
   Academia,
   CategoriaDiario,
@@ -365,10 +366,9 @@ export function repositorioSupabase(): Repositorio {
       const dono = s.session?.user.id
       if (!dono) throw new Error('Sessão expirada. Entre de novo.')
       const base = `${dono}/${pacienteId}/${crypto.randomUUID()}`
-      const ext = envio.tipo === 'application/pdf' ? 'pdf' : envio.tipo === 'image/png' ? 'png' : 'jpg'
-      const caminho = `${base}.${ext}`
+      const caminho = `${base}.${extensaoDoTipo(envio.tipo)}`
       const balde = db().storage.from('pacientes')
-      const up = await balde.upload(caminho, envio.principal, { contentType: envio.tipo, upsert: false })
+      const up = await balde.upload(caminho, envio.principal, { contentType: envio.tipo, upsert: false, cacheControl: '31536000' })
       if (up.error) throw new Error('Não foi possível enviar o arquivo: ' + up.error.message)
       let miniatura: string | null = null
       if (envio.miniatura) {
