@@ -146,3 +146,17 @@ export const IconeTelefone = (p: P) => (
     <path d="M6.5 4.5h3l1.5 4-2 1.3a10 10 0 0 0 5.2 5.2l1.3-2 4 1.5v3a1.5 1.5 0 0 1-1.6 1.5C11.6 18.6 5.4 12.4 5 6.1A1.5 1.5 0 0 1 6.5 4.5z" />
   </svg>
 )
+export const IconeAgenda = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+    <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+  </svg>
+)
+export const IconeProjetos = (p: P) => (
+  <svg {...base} {...p}>
+    <rect x="3.5" y="4" width="6" height="4.5" rx="1.2" />
+    <rect x="14.5" y="10" width="6" height="4.5" rx="1.2" />
+    <rect x="14.5" y="16" width="6" height="4.5" rx="1.2" />
+    <path d="M6.5 8.5v9.7h8M6.5 12.2h8" />
+  </svg>
+)

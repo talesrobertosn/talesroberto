@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { repo } from '../dados/repo'
 import { rota } from '../app/rota'
 import { Carregando, Falha, Flutuante, Folha, useAviso, useDados, Voltar } from '../ui/componentes'
-import { IconeCamera, IconeCopiar, IconeLixo, IconeMais, IconeReticencias, IconeTelefone } from '../ui/icones'
+import { IconeCamera, IconeCopiar, IconeDownload, IconeLixo, IconeMais, IconeReticencias, IconeTelefone } from '../ui/icones'
 import { dataLonga, hojeLocal, quando } from '../ui/formato'
 import type { Arquivo, Evolucao, Paciente, TipoEvolucao } from '../dados/tipos'
 import { iniciais } from './Pacientes'
@@ -755,6 +755,7 @@ function Visor({
 }) {
   const a = lista[indice]
   const [confirmar, setConfirmar] = useState(false)
+  const avisar = useAviso()
   const gesto = useGestoZoom(indice, (d) => {
     if (d > 0 && indice < lista.length - 1) aoMudar(indice + 1)
     if (d < 0 && indice > 0) aoMudar(indice - 1)
@@ -779,65 +780,84 @@ function Visor({
     }
   }, [aoFechar, aoMudar, indice, lista.length])
 
+  const nomeArquivo = `raio-x-${a.criado_em.slice(0, 10)}-${a.id.slice(0, 6)}.${a.caminho.split('.').pop() ?? 'jpg'}`
+  const baixar = async () => {
+    try {
+      const link = await repo.linkParaBaixar('pacientes', a.caminho, nomeArquivo)
+      const el = document.createElement('a')
+      el.href = link
+      el.download = nomeArquivo
+      el.rel = 'noreferrer'
+      document.body.appendChild(el)
+      el.click()
+      el.remove()
+    } catch (e) {
+      avisar((e as Error).message, 'erro')
+    }
+  }
+
   return (
     <Flutuante>
-      <div className="visor" role="dialog" aria-modal="true" aria-label="Imagem">
-        <div className="visor-barra">
-          <span className="visor-contagem">
-            {indice + 1} de {lista.length}
-            <small>
-              Original
-              {a.largura && a.altura ? ` · ${a.largura}×${a.altura}` : ''}
-              {a.bytes ? ` · ${tamanhoLegivel(a.bytes)}` : ''}
-            </small>
-          </span>
-          <span className="espaco" />
-          {url && (
-            <a className="botao botao-fantasma botao-pequeno visor-botao" href={url} target="_blank" rel="noreferrer">
-              Abrir original
-            </a>
-          )}
-          {confirmar ? (
-            <button className="botao botao-perigo botao-pequeno visor-botao" onClick={() => void aoApagar(a)}>
-              Confirmar
-            </button>
-          ) : (
-            <button className="botao botao-fantasma botao-icone visor-botao" aria-label="Apagar imagem" onClick={() => setConfirmar(true)}>
-              <IconeLixo />
-            </button>
-          )}
-          <button className="botao botao-fantasma botao-pequeno visor-botao" onClick={aoFechar}>
-            Fechar
-          </button>
-        </div>
-        <div className="visor-imagem" {...gesto.eventos}>
-          {a.tipo === 'application/pdf' ? (
-            <a className="botao botao-secundario" href={url} target="_blank" rel="noreferrer">
-              Abrir PDF
-            </a>
-          ) : url ? (
-            <img src={url} alt="" draggable={false} style={gesto.estilo} />
-          ) : (
-            <span className="discreto">Carregando…</span>
-          )}
-        </div>
-        <p className="visor-dica">
-          {gesto.ampliado ? 'Arraste para percorrer · dois toques para voltar' : 'Pinça ou dois toques para ampliar · deslize para trocar'}
-        </p>
-        {lista.length > 1 && (
-          <div className="visor-navegar">
-            <button className="botao botao-fantasma visor-botao" disabled={indice === 0} onClick={() => aoMudar(indice - 1)}>
-              ← Anterior
-            </button>
-            <button
-              className="botao botao-fantasma visor-botao"
-              disabled={indice === lista.length - 1}
-              onClick={() => aoMudar(indice + 1)}
-            >
-              Próxima →
+      <div className="visor" role="dialog" aria-modal="true" aria-label="Imagem" onClick={(e) => e.target === e.currentTarget && aoFechar()}>
+        <div className="visor-janela">
+          <div className="visor-barra">
+            <span className="visor-contagem">
+              {indice + 1} de {lista.length}
+              <small>
+                Original
+                {a.largura && a.altura ? ` · ${a.largura}×${a.altura}` : ''}
+                {a.bytes ? ` · ${tamanhoLegivel(a.bytes)}` : ''}
+              </small>
+            </span>
+            <span className="espaco" />
+            <button className="botao botao-fantasma botao-pequeno visor-botao" onClick={aoFechar}>
+              Fechar
             </button>
           </div>
-        )}
+          <div className="visor-corpo">
+            <div className="visor-imagem" {...gesto.eventos}>
+              {a.tipo === 'application/pdf' ? (
+                <span className="miniatura-pdf">PDF</span>
+              ) : url ? (
+                <img src={url} alt="" draggable={false} style={gesto.estilo} />
+              ) : (
+                <span className="discreto">Carregando…</span>
+              )}
+            </div>
+            <div className="visor-lado">
+              <button className="botao botao-primario visor-baixar" onClick={() => void baixar()}>
+                <IconeDownload /> Baixar
+              </button>
+              {url && (
+                <a className="botao botao-secundario visor-acao" href={url} target="_blank" rel="noreferrer">
+                  Abrir em nova aba
+                </a>
+              )}
+              {confirmar ? (
+                <button className="botao botao-perigo visor-acao" onClick={() => void aoApagar(a)}>
+                  <IconeLixo /> Confirmar
+                </button>
+              ) : (
+                <button className="botao botao-fantasma visor-acao visor-apagar" onClick={() => setConfirmar(true)}>
+                  <IconeLixo /> Apagar
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="visor-dica">
+            {gesto.ampliado ? 'Arraste para percorrer · dois toques para voltar' : 'Pinça ou dois toques para ampliar · deslize para trocar'}
+          </p>
+          {lista.length > 1 && (
+            <div className="visor-navegar">
+              <button className="botao botao-fantasma visor-botao" disabled={indice === 0} onClick={() => aoMudar(indice - 1)}>
+                ← Anterior
+              </button>
+              <button className="botao botao-fantasma visor-botao" disabled={indice === lista.length - 1} onClick={() => aoMudar(indice + 1)}>
+                Próxima →
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </Flutuante>
   )

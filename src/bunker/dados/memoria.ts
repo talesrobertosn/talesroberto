@@ -10,6 +10,9 @@ import type {
   Ficha,
   Item,
   Arquivo,
+  ArquivoPessoal,
+  Compromisso,
+  NoProjeto,
   Cirurgia,
   Evolucao,
   MetasCorpo,
@@ -44,6 +47,9 @@ type Banco = {
   arquivos: Arquivo[]
   blobs: Record<string, string>
   cirurgias: Cirurgia[]
+  compromissos: Compromisso[]
+  nos: NoProjeto[]
+  pessoais: ArquivoPessoal[]
 }
 
 function vazio(): Banco {
@@ -64,6 +70,9 @@ function vazio(): Banco {
     arquivos: [],
     blobs: {},
     cirurgias: [],
+    compromissos: [],
+    nos: [],
+    pessoais: [],
   }
 }
 
@@ -241,6 +250,28 @@ function semearHistoricoFicticio(b: Banco) {
     [9, 'retorno', 'Exemplo fictício: ferida limpa, retirada de pontos.'],
   ])
   pac('Paciente Exemplo Dois', '1991-11-02', 'Lesão do LCA E', [[2, 'consulta', 'Exemplo fictício de consulta.']])
+  const em = (dias: number, h: number, m = 0) => {
+    const d = new Date(hoje)
+    d.setDate(hoje.getDate() + dias)
+    d.setHours(h, m, 0, 0)
+    return d.toISOString()
+  }
+  for (const [dias, h, titulo, local] of [
+    [0, 14, 'Exemplo: reunião do serviço', 'Sala de reuniões'],
+    [0, 19, 'Exemplo: academia', null],
+    [1, 8, 'Exemplo: centro cirúrgico', 'Hospital Exemplo'],
+    [3, 10, 'Exemplo: aula da residência', null],
+  ] as [number, number, string, string | null][])
+    b.compromissos.push({ id: id(), titulo, inicio: em(dias, h), dia_inteiro: false, duracao_min: 60, local, notas: null, lembrete_min: 60, feito: false })
+  const raiz = id()
+  const site = id()
+  b.nos.push(
+    { id: raiz, pai_id: null, titulo: 'Exemplo: site pessoal', nota: null, estado: 'fazendo', ordem: 0 },
+    { id: site, pai_id: raiz, titulo: 'Exemplo: agenda com aviso por e-mail', nota: null, estado: 'fazendo', ordem: 0 },
+    { id: id(), pai_id: site, titulo: 'Exemplo: escolher serviço de e-mail', nota: null, estado: 'ideia', ordem: 0 },
+    { id: id(), pai_id: raiz, titulo: 'Exemplo: notas no estilo do iPhone', nota: null, estado: 'feito', ordem: 1 },
+    { id: id(), pai_id: null, titulo: 'Exemplo: receitas para testar', nota: null, estado: 'ideia', ordem: 1 },
+  )
   const areas: Cirurgia['subarea'][] = ['trauma', 'joelho', 'quadril', 'trauma', 'pe-tornozelo', 'mao', 'coluna', 'trauma', 'pediatrica', 'ombro-cotovelo']
   for (let k = 0; k < 64; k++) {
     b.cirurgias.push({
@@ -565,6 +596,83 @@ export function repositorioMemoria(): Repositorio {
     },
     async apagarCirurgia(cid) {
       b.cirurgias = b.cirurgias.filter((c) => c.id !== cid)
+    },
+    async compromissos(desde, ate) {
+      return b.compromissos.filter((c) => c.inicio >= desde && c.inicio < ate).sort((a, c) => a.inicio.localeCompare(c.inicio))
+    },
+    async salvarCompromisso(campos, cid) {
+      if (cid) {
+        const c = b.compromissos.find((x) => x.id === cid)!
+        Object.assign(c, campos)
+        return { ...c }
+      }
+      const novo: Compromisso = {
+        id: id(),
+        titulo: '',
+        inicio: new Date().toISOString(),
+        dia_inteiro: false,
+        duracao_min: 60,
+        local: null,
+        notas: null,
+        lembrete_min: 60,
+        feito: false,
+        ...campos,
+      }
+      b.compromissos.push(novo)
+      return { ...novo }
+    },
+    async apagarCompromisso(cid) {
+      b.compromissos = b.compromissos.filter((c) => c.id !== cid)
+    },
+    async nos() {
+      return [...b.nos].sort((a, c) => a.ordem - c.ordem)
+    },
+    async salvarNo(campos, nid) {
+      if (nid) {
+        const n = b.nos.find((x) => x.id === nid)!
+        Object.assign(n, campos)
+        return { ...n }
+      }
+      const novo: NoProjeto = { id: id(), pai_id: null, titulo: '', nota: null, estado: 'ideia', ordem: 0, ...campos }
+      b.nos.push(novo)
+      return { ...novo }
+    },
+    async apagarNo(nid) {
+      const tirar = new Set([nid])
+      let mudou = true
+      while (mudou) {
+        mudou = false
+        for (const n of b.nos) if (n.pai_id && tirar.has(n.pai_id) && !tirar.has(n.id)) (tirar.add(n.id), (mudou = true))
+      }
+      b.nos = b.nos.filter((n) => !tirar.has(n.id))
+    },
+    async arquivosPessoais() {
+      return [...b.pessoais].sort((a, c) => c.criado_em.localeCompare(a.criado_em))
+    },
+    async enviarArquivoPessoal(arquivo, pasta) {
+      await espera()
+      const caminho = `demo/${id()}-${arquivo.name}`
+      b.blobs[caminho] = URL.createObjectURL(arquivo)
+      const a: ArquivoPessoal = {
+        id: id(),
+        nome: arquivo.name,
+        caminho,
+        tipo: arquivo.type || 'application/octet-stream',
+        bytes: arquivo.size,
+        pasta: pasta ?? null,
+        criado_em: new Date().toISOString(),
+      }
+      b.pessoais.push(a)
+      return a
+    },
+    async apagarArquivoPessoal(a) {
+      b.pessoais = b.pessoais.filter((x) => x.id !== a.id)
+    },
+    async linkParaBaixar(_balde, caminho) {
+      return b.blobs[caminho] ?? ''
+    },
+    async espacoUsado() {
+      return b.pessoais.reduce((t, a) => t + a.bytes, 0) + b.arquivos.reduce((t, a) => t + (a.bytes ?? 0), 0)
     },
     async links(caminhos) {
       const out: Record<string, string> = {}

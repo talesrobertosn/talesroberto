@@ -180,7 +180,15 @@ function Aparelhos() {
   )
 }
 
+/** dd/mm/aaaa enquanto digita → AAAA-MM-DD */
+function mascaraData(t: string) {
+  const d = t.replace(/\D/g, '').slice(0, 8)
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/')
+}
+
 function Senha({ email }: { email: string }) {
+  const [atual, setAtual] = useState('')
+  const [nascimento, setNascimento] = useState('')
   const [nova, setNova] = useState('')
   const [repetir, setRepetir] = useState('')
   const [erro, setErro] = useState<string | null>(null)
@@ -190,10 +198,16 @@ function Senha({ email }: { email: string }) {
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
     setErro(null)
-    if (nova !== repetir) return setErro('As duas senhas não são iguais.')
+    const m = nascimento.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+    if (!m) return setErro('Data de nascimento no formato dd/mm/aaaa.')
+    if (nova !== repetir) return setErro('As duas senhas novas não são iguais.')
+    if (nova.length < 8) return setErro('A senha nova precisa de pelo menos 8 caracteres.')
+    if (nova === atual) return setErro('A senha nova é igual à atual.')
     setSalvando(true)
     try {
-      await trocarSenha(nova)
+      await trocarSenha(atual, `${m[3]}-${m[2]}-${m[1]}`, nova)
+      setAtual('')
+      setNascimento('')
       setNova('')
       setRepetir('')
       avisar('Senha trocada. Atualize a senha salva no iPhone quando ele perguntar.')
@@ -206,10 +220,35 @@ function Senha({ email }: { email: string }) {
 
   return (
     <section className="secao">
-      <h2 className="secao-titulo">Senha</h2>
+      <h2 className="secao-titulo">Trocar a senha</h2>
       <form className="painel painel-corpo pilha" onSubmit={enviar}>
+        <p className="discreto">Por segurança, o banco confere a senha atual e a sua data de nascimento antes de trocar.</p>
         {/* O e-mail junto deixa o iPhone atualizar a senha salva nas Chaves. */}
         <input className="so-leitor" type="email" name="username" autoComplete="username" value={email} readOnly tabIndex={-1} />
+        <label className="campo">
+          <span className="campo-rotulo">Senha atual</span>
+          <input
+            className="entrada"
+            type="password"
+            name="current-password"
+            autoComplete="current-password"
+            required
+            value={atual}
+            onChange={(e) => setAtual(e.target.value)}
+          />
+        </label>
+        <label className="campo">
+          <span className="campo-rotulo">Sua data de nascimento</span>
+          <input
+            className="entrada"
+            inputMode="numeric"
+            placeholder="dd/mm/aaaa"
+            autoComplete="off"
+            required
+            value={nascimento}
+            onChange={(e) => setNascimento(mascaraData(e.target.value))}
+          />
+        </label>
         <label className="campo">
           <span className="campo-rotulo">Senha nova</span>
           <input
@@ -217,7 +256,7 @@ function Senha({ email }: { email: string }) {
             type="password"
             name="new-password"
             autoComplete="new-password"
-            minLength={14}
+            minLength={8}
             required
             value={nova}
             onChange={(e) => setNova(e.target.value)}
@@ -229,21 +268,20 @@ function Senha({ email }: { email: string }) {
             className="entrada"
             type="password"
             autoComplete="new-password"
-            minLength={14}
+            minLength={8}
             required
             value={repetir}
             onChange={(e) => setRepetir(e.target.value)}
           />
         </label>
-        <p className="discreto">Pelo menos 14 caracteres, com maiúscula, minúscula, número e símbolo.</p>
         {erro && (
           <p className="erro" role="alert">
             {erro}
           </p>
         )}
         <div className="acoes">
-          <button className="botao botao-primario" disabled={salvando || !nova}>
-            {salvando ? 'Trocando…' : 'Trocar senha'}
+          <button className="botao botao-primario" disabled={salvando || !atual || !nova}>
+            {salvando ? 'Conferindo…' : 'Trocar senha'}
           </button>
         </div>
       </form>

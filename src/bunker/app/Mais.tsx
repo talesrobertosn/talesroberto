@@ -1,10 +1,12 @@
-import { IconeAjustes, IconeCorpo, IconeDiario, IconeGrafico, IconeSeta } from '../ui/icones'
+import { IconeAgenda, IconeAjustes, IconeDownload, IconeDiario, IconeGrafico, IconeProjetos, IconeSeta } from '../ui/icones'
 import { rota } from './rota'
 
 const ITENS = [
+  { para: '/agenda', titulo: 'Agenda', detalhe: 'Compromissos, reuniões e o que já foi feito', Icone: IconeAgenda },
+  { para: '/arquivos', titulo: 'Arquivos', detalhe: 'Seu pendrive: PDFs e qualquer arquivo, até 1 GB', Icone: IconeDownload },
+  { para: '/projetos', titulo: 'Projetos', detalhe: 'Ideias em árvore: site, receitas, o que for', Icone: IconeProjetos },
   { para: '/cirurgias', titulo: 'Cirurgias', detalhe: 'Livro de cirurgias: semana, mês, ano e residência', Icone: IconeGrafico },
-  { para: '/corpo', titulo: 'Corpo', detalhe: 'Peso semanal, ritmo e metas de macros', Icone: IconeCorpo },
-  { para: '/diario', titulo: 'Diário', detalhe: 'Registros, humor e busca', Icone: IconeDiario },
+  { para: '/diario', titulo: 'Diário', detalhe: 'Registros, gratidão, humor e busca', Icone: IconeDiario },
   { para: '/ajustes', titulo: 'Ajustes', detalhe: 'Tema, senha e aparelhos conectados', Icone: IconeAjustes },
 ]
 

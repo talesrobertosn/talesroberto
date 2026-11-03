@@ -7,6 +7,9 @@ import type {
   Ficha,
   Item,
   Arquivo,
+  ArquivoPessoal,
+  Compromisso,
+  NoProjeto,
   Cirurgia,
   Evolucao,
   MetasCorpo,
@@ -436,6 +439,88 @@ export function repositorioSupabase(): Repositorio {
 
     async apagarCirurgia(id) {
       ok(await db().from('cirurgias').delete().eq('id', id))
+    },
+
+    async compromissos(desde, ate) {
+      return ok(
+        await db().from('compromissos').select('*').gte('inicio', desde).lt('inicio', ate).order('inicio'),
+      ) as Compromisso[]
+    },
+
+    async salvarCompromisso(c, id) {
+      // Mudou a hora ou o aviso: o lembrete por e-mail precisa ser mandado de novo.
+      const campos = 'inicio' in c || 'lembrete_min' in c ? { ...c, lembrete_enviado_em: null } : c
+      const q = id ? db().from('compromissos').update(campos).eq('id', id) : db().from('compromissos').insert(campos)
+      return ok(await q.select('*').single()) as Compromisso
+    },
+
+    async apagarCompromisso(id) {
+      ok(await db().from('compromissos').delete().eq('id', id))
+    },
+
+    async nos() {
+      return ok(await db().from('projeto_nos').select('id, pai_id, titulo, nota, estado, ordem').order('ordem').order('criado_em')) as NoProjeto[]
+    },
+
+    async salvarNo(n, id) {
+      const q = id ? db().from('projeto_nos').update(n).eq('id', id) : db().from('projeto_nos').insert(n)
+      return ok(await q.select('id, pai_id, titulo, nota, estado, ordem').single()) as NoProjeto
+    },
+
+    async apagarNo(id) {
+      ok(await db().from('projeto_nos').delete().eq('id', id))
+    },
+
+    async arquivosPessoais() {
+      return (ok(await db().from('arquivos_pessoais').select('*').order('criado_em', { ascending: false })) as ArquivoPessoal[]).map(
+        (a) => ({ ...a, bytes: Number(a.bytes) }),
+      )
+    },
+
+    async enviarArquivoPessoal(arquivo, pasta) {
+      const { data: s } = await db().auth.getSession()
+      const dono = s.session?.user.id
+      if (!dono) throw new Error('Sessão expirada. Entre de novo.')
+      // Nome no armazenamento sem acentos/espaços; o nome original fica na tabela.
+      const limpo = arquivo.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-120)
+      const caminho = `${dono}/${crypto.randomUUID()}-${limpo}`
+      const up = await db().storage.from('arquivos').upload(caminho, arquivo, {
+        contentType: arquivo.type || 'application/octet-stream',
+        upsert: false,
+      })
+      if (up.error) {
+        const grande = /exceeded|too large|maximum/i.test(up.error.message)
+        throw new Error(grande ? `${arquivo.name} passa do limite de 50 MB por arquivo.` : `Não subiu ${arquivo.name}: ${up.error.message}`)
+      }
+      const linha = ok(
+        await db()
+          .from('arquivos_pessoais')
+          .insert({ nome: arquivo.name, caminho, tipo: arquivo.type || 'application/octet-stream', bytes: arquivo.size, pasta: pasta ?? null })
+          .select('*')
+          .single(),
+      ) as ArquivoPessoal
+      return { ...linha, bytes: Number(linha.bytes) }
+    },
+
+    async apagarArquivoPessoal(a) {
+      const { error } = await db().storage.from('arquivos').remove([a.caminho])
+      if (error) throw new Error('Não foi possível apagar o arquivo: ' + error.message)
+      ok(await db().from('arquivos_pessoais').delete().eq('id', a.id))
+    },
+
+    async linkParaBaixar(balde, caminho, nome) {
+      const { data, error } = await db().storage.from(balde).createSignedUrl(caminho, 3600, { download: nome })
+      if (error || !data) throw new Error(error?.message ?? 'Link indisponível.')
+      return data.signedUrl
+    },
+
+    async espacoUsado() {
+      const [a, p] = await Promise.all([
+        db().from('arquivos_pessoais').select('bytes'),
+        db().from('paciente_arquivos').select('bytes'),
+      ])
+      const soma = (r: { data: { bytes: number | null }[] | null }) => (r.data ?? []).reduce((t, x) => t + Number(x.bytes ?? 0), 0)
+      return soma(a) + soma(p)
     },
 
     async links(caminhos) {

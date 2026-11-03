@@ -5,6 +5,9 @@ import { Ajustes } from './Ajustes'
 import { Mais } from './Mais'
 import { Notas } from '../notas/Notas'
 import { Cirurgias } from '../cirurgias/Cirurgias'
+import { Agenda } from '../agenda/Agenda'
+import { Arquivos } from '../arquivos/Arquivos'
+import { Projetos } from '../projetos/Projetos'
 import { Pacientes } from '../pacientes/Pacientes'
 import { PacienteFicha } from '../pacientes/PacienteFicha'
 import { PacienteEditar, PacienteNovo } from '../pacientes/PacienteForm'
@@ -15,7 +18,6 @@ import { TreinoHistorico } from '../treino/TreinoHistorico'
 import { TreinoExportar } from '../treino/TreinoExportar'
 import { Progresso } from '../treino/Progresso'
 import { FichaDetalhe } from '../treino/FichaDetalhe'
-import { Corpo } from '../corpo/Corpo'
 import { Diario } from '../diario/Diario'
 import { Vazio } from '../ui/componentes'
 import { IconeBusca } from '../ui/icones'
@@ -39,9 +41,11 @@ function Pagina({ caminho, email }: { caminho: string; email: string }) {
   p = casar('/pacientes/:id', caminho)
   if (p) return <PacienteFicha id={p.id} />
   if (caminho === '/cirurgias') return <Cirurgias />
+  if (caminho === '/agenda') return <Agenda />
+  if (caminho === '/arquivos') return <Arquivos />
+  if (caminho === '/projetos') return <Projetos />
   if (caminho === '/notas') return <Notas />
   if (caminho === '/mais') return <Mais />
-  if (caminho === '/corpo') return <Corpo />
   if (caminho === '/diario') return <Diario />
   if (caminho === '/ajustes') return <Ajustes email={email} />
   return (

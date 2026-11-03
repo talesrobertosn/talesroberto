@@ -212,6 +212,41 @@ export type Cirurgia = {
 
 export type NovaCirurgia = Omit<Cirurgia, 'id'>
 
+export type Compromisso = {
+  id: string
+  titulo: string
+  inicio: string
+  dia_inteiro: boolean
+  duracao_min: number
+  local: string | null
+  notas: string | null
+  lembrete_min: number | null
+  feito: boolean
+}
+
+export type NovoCompromisso = Omit<Compromisso, 'id'>
+
+export type EstadoNo = 'ideia' | 'fazendo' | 'feito'
+
+export type NoProjeto = {
+  id: string
+  pai_id: string | null
+  titulo: string
+  nota: string | null
+  estado: EstadoNo
+  ordem: number
+}
+
+export type ArquivoPessoal = {
+  id: string
+  nome: string
+  caminho: string
+  tipo: string
+  bytes: number
+  pasta: string | null
+  criado_em: string
+}
+
 /** Tudo o que as telas do bunker pedem ao banco. Há duas implementações: Supabase e memória (demo). */
 export interface Repositorio {
   // Academia
@@ -268,6 +303,22 @@ export interface Repositorio {
   /** Cria ou atualiza a cirurgia ligada a uma evolução do tipo cirurgia. */
   salvarCirurgiaDaEvolucao(c: Partial<NovaCirurgia> & { evolucao_id: string }): Promise<Cirurgia>
   apagarCirurgia(id: string): Promise<void>
+  // Agenda
+  compromissos(desde: string, ate: string): Promise<Compromisso[]>
+  salvarCompromisso(c: Partial<NovoCompromisso>, id?: string): Promise<Compromisso>
+  apagarCompromisso(id: string): Promise<void>
+  // Projetos
+  nos(): Promise<NoProjeto[]>
+  salvarNo(n: Partial<Omit<NoProjeto, 'id'>>, id?: string): Promise<NoProjeto>
+  apagarNo(id: string): Promise<void>
+  // Arquivos (pendrive)
+  arquivosPessoais(): Promise<ArquivoPessoal[]>
+  enviarArquivoPessoal(arquivo: File, pasta?: string | null): Promise<ArquivoPessoal>
+  apagarArquivoPessoal(a: ArquivoPessoal): Promise<void>
+  /** Link que já baixa o arquivo com o nome certo (vale 1 h). */
+  linkParaBaixar(balde: 'arquivos' | 'pacientes', caminho: string, nome: string): Promise<string>
+  /** Bytes usados no armazenamento: arquivos + imagens dos pacientes. */
+  espacoUsado(): Promise<number>
 }
 
 export const CATEGORIAS_PADRAO: Pick<CategoriaDiario, 'nome' | 'tom'>[] = [

@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import {
   IconeAjustes,
-  IconeCorpo,
   IconeDiario,
+  IconeDownload,
+  IconeAgenda,
+  IconeProjetos,
   IconeGrafico,
   IconeInicio,
   IconeNotas,
@@ -12,19 +14,21 @@ import {
 } from '../ui/icones'
 import { rota } from './rota'
 
-// Computador: tudo na lateral. Celular: as quatro telas do dia a dia + "Mais" (Corpo, Diário, Ajustes).
+// Computador: tudo na lateral. Celular: as quatro telas do dia a dia + "Mais" (o resto).
 const ITENS = [
   { para: '/', rotulo: 'Início', Icone: IconeInicio },
   { para: '/pacientes', rotulo: 'Pacientes', Icone: IconePacientes },
   { para: '/treino', rotulo: 'Treino', Icone: IconeTreino },
   { para: '/notas', rotulo: 'Notas', Icone: IconeNotas },
   { para: '/cirurgias', rotulo: 'Cirurgias', Icone: IconeGrafico },
-  { para: '/corpo', rotulo: 'Corpo', Icone: IconeCorpo },
+  { para: '/agenda', rotulo: 'Agenda', Icone: IconeAgenda },
+  { para: '/projetos', rotulo: 'Projetos', Icone: IconeProjetos },
+  { para: '/arquivos', rotulo: 'Arquivos', Icone: IconeDownload },
   { para: '/diario', rotulo: 'Diário', Icone: IconeDiario },
 ]
 
 const ABAS_CELULAR = [...ITENS.slice(0, 4), { para: '/mais', rotulo: 'Mais', Icone: IconeReticencias }]
-const DENTRO_DO_MAIS = ['/mais', '/cirurgias', '/corpo', '/diario', '/ajustes']
+const DENTRO_DO_MAIS = ['/mais', '/arquivos', '/agenda', '/projetos', '/cirurgias', '/diario', '/ajustes']
 
 const ativo = (atual: string, para: string) => (para === '/' ? atual === '/' : atual === para || atual.startsWith(para + '/'))
 

@@ -19,7 +19,7 @@ const AUTH_SUPABASE_MINIMO = `
   create schema auth;
   grant usage on schema auth to anon, authenticated;
   grant usage on schema public to anon, authenticated;
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (id uuid primary key, email text, encrypted_password text, updated_at timestamptz);
   create table auth.sessions (
     id uuid primary key,
     user_id uuid not null references auth.users (id) on delete cascade,
@@ -82,6 +82,9 @@ const TABELAS = [
   'paciente_evolucoes',
   'paciente_arquivos',
   'cirurgias',
+  'compromissos',
+  'projeto_nos',
+  'arquivos_pessoais',
 ]
 
 beforeAll(async () => {
@@ -266,6 +269,24 @@ describe('RLS do bunker', () => {
         db.query(`insert into public.paciente_evolucoes (paciente_id, texto) values ('66666666-6666-4666-8666-666666666666', 'x')`),
       ),
     ).rejects.toThrow(/row-level security/)
+  })
+
+  it('trocar a senha: intruso e anônimo são barrados antes de qualquer conferência', async () => {
+    await expect(
+      como('authenticated', intruso2fa, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'senha-nova-longa')`)),
+    ).rejects.toThrow(/acesso negado/)
+    await expect(
+      como('anon', { role: 'anon' }, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'senha-nova-longa')`)),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it('trocar a senha: sem data de nascimento cadastrada, o dono é avisado; senha curta é recusada', async () => {
+    await expect(
+      como('authenticated', donoSoSenha, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'curta')`)),
+    ).rejects.toThrow(/pelo menos 8/)
+    await expect(
+      como('authenticated', donoSoSenha, () => db.query(`select public.bunker_trocar_senha('x', '2000-01-01', 'senha-nova-longa')`)),
+    ).rejects.toThrow(/nascimento ainda não cadastrada/)
   })
 
   it('o dono vê só os próprios aparelhos e sabe qual é o atual', async () => {
