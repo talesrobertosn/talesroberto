@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { repo } from '../dados/repo'
 import { rota } from '../app/rota'
 import type { Cirurgia, SubareaCirurgia } from '../dados/tipos'
 import { Carregando, Falha, Folha, useAviso, useDados, Vazio } from '../ui/componentes'
 import { IconeCamera, IconeLixo, IconeMais, IconeSeta } from '../ui/icones'
 import { hojeLocal } from '../ui/formato'
+import { CaixaArquivos } from '../ui/CaixaArquivos'
 import {
   CIDADE_PADRAO,
   cidadeDoHospital,
@@ -302,8 +303,7 @@ function RegistroCirurgia({
   const [erro, setErro] = useState<string | null>(null)
   const [anexos, setAnexos] = useState<{ arquivo: File; etiqueta: string | null; previa: string }[]>([])
   const [progresso, setProgresso] = useState<string | null>(null)
-  const entradaPre = useRef<HTMLInputElement>(null)
-  const entradaPos = useRef<HTMLInputElement>(null)
+  const [etiquetaNova, setEtiquetaNova] = useState<'Pré-op' | 'Pós-op' | 'Controle'>('Pré-op')
   const avisar = useAviso()
   const ontem = (() => {
     const d = new Date()
@@ -618,32 +618,19 @@ function RegistroCirurgia({
         {modo !== 'sem' || jaLigada ? (
           <div className="pilha" style={{ gap: 8 }}>
             <p className="campo-rotulo">Radiografias (opcional)</p>
-            <div className="acoes-grandes">
-              <button type="button" className="botao botao-secundario" onClick={() => entradaPre.current?.click()}>
-                <IconeCamera /> Raio-x pré-op
-              </button>
-              <button type="button" className="botao botao-secundario" onClick={() => entradaPos.current?.click()}>
-                <IconeCamera /> Raio-x pós-op
-              </button>
+            <div className="segmentado segmentado-largo" role="group" aria-label="Etiqueta das próximas imagens">
+              {(['Pré-op', 'Pós-op', 'Controle'] as const).map((t) => (
+                <button key={t} type="button" aria-pressed={etiquetaNova === t} onClick={() => setEtiquetaNova(t)}>
+                  {t}
+                </button>
+              ))}
             </div>
-            {[
-              [entradaPre, 'Pré-op'],
-              [entradaPos, 'Pós-op'],
-            ].map(([ref, et]) => (
-              <input
-                key={et as string}
-                ref={ref as React.RefObject<HTMLInputElement>}
-                type="file"
-                accept="image/*,application/pdf"
-                multiple
-                hidden
-                onChange={(e) => {
-                  const fs = [...(e.target.files ?? [])]
-                  e.target.value = ''
-                  anexar(fs, et as string)
-                }}
-              />
-            ))}
+            <CaixaArquivos
+              compacta={anexos.length > 0}
+              titulo={`Raio-x ${etiquetaNova.toLowerCase()}: arraste, cole ou escolha`}
+              icone={<IconeCamera />}
+              aoArquivos={(fs) => anexar(fs, etiquetaNova)}
+            />
             {anexos.length > 0 && (
               <div className="galeria">
                 {anexos.map((x, i) => (
