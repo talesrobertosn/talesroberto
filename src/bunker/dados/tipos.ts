@@ -243,6 +243,10 @@ export type NoProjeto = {
   nota: string | null
   estado: EstadoNo
   ordem: number
+  /** 1 Urgente, 2 Alta, 3 Média, 4 Baixa; nulo = sem prioridade. */
+  prioridade: number | null
+  /** Posição dentro do mesmo nível de prioridade. */
+  ranking: number
 }
 
 export type ArquivoPessoal = {
@@ -253,6 +257,29 @@ export type ArquivoPessoal = {
   bytes: number
   pasta: string | null
   criado_em: string
+}
+
+export type Pendencia = { texto: string; feito: boolean }
+
+export type RascunhoPaciente = {
+  id: string
+  nome: string
+  idade: number | null
+  codigo_atendimento: string | null
+  leito: string | null
+  diagnostico: string | null
+  pendencias: Pendencia[]
+  ordem: number
+  alta_em: string | null
+}
+
+export type RascunhoEvolucao = {
+  id: string
+  rascunho_paciente_id: string
+  dia: string
+  texto: string
+  feito: boolean
+  copiado_em: string | null
 }
 
 /** Tudo o que as telas do bunker pedem ao banco. Há duas implementações: Supabase e memória (demo). */
@@ -327,6 +354,14 @@ export interface Repositorio {
   linkParaBaixar(balde: 'arquivos' | 'pacientes', caminho: string, nome: string): Promise<string>
   /** Bytes usados no armazenamento, separados: arquivos do pendrive e imagens dos pacientes. */
   espacoUsado(): Promise<{ arquivos: number; imagens: number }>
+  // Rascunho de evoluções (enfermaria)
+  rascunhoPacientes(): Promise<RascunhoPaciente[]>
+  salvarRascunhoPaciente(p: Partial<Omit<RascunhoPaciente, 'id'>>, id?: string): Promise<RascunhoPaciente>
+  apagarRascunhoPaciente(id: string): Promise<void>
+  /** Evoluções de um dia (de todos os pacientes) e a mais recente antes dele, por paciente. */
+  rascunhoEvolucoes(dia: string): Promise<{ doDia: RascunhoEvolucao[]; anteriores: RascunhoEvolucao[] }>
+  /** Cria ou atualiza a evolução do paciente naquele dia. */
+  salvarRascunhoEvolucao(pacienteId: string, dia: string, campos: Partial<Pick<RascunhoEvolucao, 'texto' | 'feito' | 'copiado_em'>>): Promise<RascunhoEvolucao>
 }
 
 export const CATEGORIAS_PADRAO: Pick<CategoriaDiario, 'nome' | 'tom'>[] = [

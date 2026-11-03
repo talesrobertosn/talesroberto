@@ -44,6 +44,9 @@ export function Pacientes() {
           <h1 className="titulo">Pacientes</h1>
         </div>
         <div className="acoes">
+          <a className="botao botao-secundario" href={rota('/rascunho')}>
+            Rascunho
+          </a>
           <a className="botao botao-secundario" href={rota('/cirurgias')}>
             Cirurgias
           </a>

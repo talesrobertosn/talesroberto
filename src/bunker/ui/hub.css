@@ -2858,3 +2858,361 @@ mark {
   background: var(--perigo-suave);
   color: var(--perigo);
 }
+
+/* Prioridade nos Projetos */
+.prioridade {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  margin-left: 4px;
+  border-radius: var(--raio-total);
+  font-family: var(--fonte-ui);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.prioridade[data-p='1'] {
+  background: var(--perigo-suave);
+  color: var(--perigo);
+}
+
+.prioridade[data-p='2'] {
+  background: color-mix(in srgb, #e07b2f 18%, transparent);
+  color: #b8601d;
+}
+
+.prioridade[data-p='3'] {
+  background: var(--latao-suave);
+  color: var(--latao);
+}
+
+.prioridade[data-p='4'] {
+  background: var(--superficie-2);
+  color: var(--tinta-3);
+}
+
+.ranking {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ranking-item {
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  cursor: default;
+}
+
+.ranking-posicao {
+  flex: none;
+  min-width: 22px;
+  font-weight: 750;
+  font-size: 15px;
+  color: var(--tinta-3);
+  text-align: center;
+}
+
+.ranking-titulo {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.ranking-titulo strong {
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+
+.ranking-titulo span {
+  font-size: 12.5px;
+  color: var(--tinta-3);
+  overflow-wrap: anywhere;
+}
+
+.ranking-setas,
+.ranking-rapido {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+
+.ranking-setas button,
+.ranking-rapido button {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--linha);
+  background: var(--superficie);
+  color: var(--tinta-2);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.ranking-rapido button {
+  width: 30px;
+  font-size: 12px;
+}
+
+.ranking-setas button:disabled {
+  opacity: 0.3;
+}
+
+.ranking-item[data-estado='fazendo'] .ranking-titulo strong::after {
+  content: ' · fazendo';
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--latao);
+}
+
+/* ── Rascunho de evoluções (visita) ─────────────────────────────────── */
+
+.pagina-rascunho {
+  max-width: 1280px;
+}
+
+.rascunho-grade {
+  display: grid;
+  gap: var(--e-3);
+}
+
+@media (min-width: 900px) {
+  .rascunho-grade {
+    grid-template-columns: 260px minmax(0, 1fr) 280px;
+    align-items: start;
+  }
+
+  .rascunho-lista,
+  .rascunho-pendencias {
+    position: sticky;
+    top: var(--e-4);
+    max-height: calc(100svh - 2 * var(--e-4));
+    overflow: auto;
+  }
+}
+
+.rascunho-lista {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 10px;
+}
+
+@media (max-width: 899px) {
+  .rascunho-lista {
+    max-height: 46svh;
+    overflow: auto;
+  }
+}
+
+.rascunho-lista-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 6px;
+}
+
+.rascunho-progresso {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--superficie-2);
+  overflow: hidden;
+  margin: 0 2px 6px;
+}
+
+.rascunho-progresso span {
+  display: block;
+  height: 100%;
+  background: var(--verde);
+  transition: width 300ms ease;
+}
+
+.rascunho-grupo {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+  padding: 8px 6px 4px;
+}
+
+.rascunho-vazio {
+  padding: 8px 6px;
+}
+
+.rascunho-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: var(--raio-2);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rascunho-item:hover {
+  background: var(--superficie-2);
+}
+
+.rascunho-item[aria-current] {
+  background: var(--verde-suave);
+}
+
+.rascunho-item[data-feito='true'] .linha-principal strong {
+  color: var(--tinta-3);
+}
+
+.rascunho-marca {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--linha-forte);
+  display: grid;
+  place-items: center;
+}
+
+.rascunho-item[data-feito='true'] .rascunho-marca {
+  background: var(--verde);
+  border-color: var(--verde);
+  color: var(--verde-tinta);
+}
+
+.rascunho-marca svg {
+  width: 13px;
+  height: 13px;
+}
+
+.rascunho-pendencias-n {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--latao-suave);
+  color: var(--latao);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.rascunho-editor {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  scroll-margin-top: 12px;
+}
+
+.rascunho-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.rascunho-nome {
+  font-family: var(--fonte-titulo);
+  font-size: 24px;
+  font-weight: 450;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.rascunho-dados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+
+.rascunho-codigo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  height: 24px;
+  border-radius: var(--raio-total);
+  border: 1px solid var(--linha-forte);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rascunho-codigo svg {
+  width: 14px;
+  height: 14px;
+}
+
+.rascunho-texto {
+  width: 100%;
+  min-height: 46svh;
+  padding: 12px 14px;
+  border-radius: var(--raio-2);
+  border: 1px solid var(--linha-forte);
+  background: var(--superficie);
+  font-family: var(--fonte-ui);
+  font-size: 16px;
+  line-height: 1.55;
+  resize: vertical;
+  color: var(--tinta);
+}
+
+.rascunho-texto:focus {
+  outline: none;
+  border-color: var(--verde);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--verde) 16%, transparent);
+}
+
+.rascunho-acoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rascunho-rodape {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rascunho-rodape .botao[aria-pressed='true'] {
+  background: var(--verde-suave);
+  border-color: var(--verde);
+  color: var(--verde-forte);
+}
+
+.rascunho-navegar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rascunho-pendencias {
+  display: grid;
+  gap: 6px;
+  padding: 12px 10px;
+}
+
+.rascunho-pendencias .lista-nova {
+  padding: 4px 0;
+  border: 0;
+}

@@ -6,6 +6,7 @@ import { Mais } from './Mais'
 import { Notas } from '../notas/Notas'
 import { Cirurgias } from '../cirurgias/Cirurgias'
 import { Agenda } from '../agenda/Agenda'
+import { Rascunho } from '../rascunho/Rascunho'
 import { Arquivos } from '../arquivos/Arquivos'
 import { Projetos } from '../projetos/Projetos'
 import { Pacientes } from '../pacientes/Pacientes'
@@ -42,6 +43,7 @@ function Pagina({ caminho, email }: { caminho: string; email: string }) {
   if (p) return <PacienteFicha id={p.id} />
   if (caminho === '/cirurgias') return <Cirurgias />
   if (caminho === '/agenda') return <Agenda />
+  if (caminho === '/rascunho') return <Rascunho />
   if (caminho === '/arquivos') return <Arquivos />
   if (caminho === '/projetos') return <Projetos />
   if (caminho === '/notas') return <Notas />

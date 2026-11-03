@@ -7,6 +7,8 @@ import type {
   Ficha,
   Item,
   Arquivo,
+  RascunhoEvolucao,
+  RascunhoPaciente,
   ArquivoPessoal,
   Compromisso,
   NoProjeto,
@@ -460,12 +462,29 @@ export function repositorioSupabase(): Repositorio {
     },
 
     async nos() {
-      return ok(await db().from('projeto_nos').select('id, pai_id, titulo, nota, estado, ordem').order('ordem').order('criado_em')) as NoProjeto[]
+      const r = await db().from('projeto_nos').select('id, pai_id, titulo, nota, estado, ordem, prioridade, ranking').order('ordem').order('criado_em')
+      // SQL da prioridade ainda não rodado: lê sem as colunas novas, para a tela não quebrar.
+      if (r.error && /prioridade|ranking/.test(r.error.message)) {
+        const antigo = ok(await db().from('projeto_nos').select('id, pai_id, titulo, nota, estado, ordem').order('ordem').order('criado_em')) as NoProjeto[]
+        return antigo.map((n) => ({ ...n, prioridade: null, ranking: 0 }))
+      }
+      return ok(r) as NoProjeto[]
     },
 
     async salvarNo(n, id) {
-      const q = id ? db().from('projeto_nos').update(n).eq('id', id) : db().from('projeto_nos').insert(n)
-      return ok(await q.select('id, pai_id, titulo, nota, estado, ordem').single()) as NoProjeto
+      const gravar = (campos: typeof n, colunas: string) => {
+        const q = id ? db().from('projeto_nos').update(campos).eq('id', id) : db().from('projeto_nos').insert(campos)
+        return q.select(colunas).single()
+      }
+      const r = await gravar(n, 'id, pai_id, titulo, nota, estado, ordem, prioridade, ranking')
+      // SQL da prioridade ainda não rodado: grava o resto sem as colunas novas.
+      if (r.error && /prioridade|ranking/.test(r.error.message)) {
+        const { prioridade: _p, ranking: _r, ...semNovas } = n
+        if (Object.keys(semNovas).length === 0) throw new Error('Para usar prioridade, rode no Supabase o SQL 20261103000600_prioridade_projetos.sql.')
+        const antigo = ok(await gravar(semNovas, 'id, pai_id, titulo, nota, estado, ordem')) as unknown as NoProjeto
+        return { ...antigo, prioridade: null, ranking: 0 }
+      }
+      return ok(r) as unknown as NoProjeto
     },
 
     async apagarNo(id) {
@@ -522,6 +541,41 @@ export function repositorioSupabase(): Repositorio {
       ])
       const soma = (r: { data: { bytes: number | null }[] | null }) => (r.data ?? []).reduce((t, x) => t + Number(x.bytes ?? 0), 0)
       return { arquivos: soma(a), imagens: soma(p) }
+    },
+
+    async rascunhoPacientes() {
+      return ok(await db().from('rascunho_pacientes').select('*').is('alta_em', null).order('ordem').order('criado_em')) as RascunhoPaciente[]
+    },
+
+    async salvarRascunhoPaciente(p, id) {
+      const q = id ? db().from('rascunho_pacientes').update(p).eq('id', id) : db().from('rascunho_pacientes').insert(p)
+      return ok(await q.select('*').single()) as RascunhoPaciente
+    },
+
+    async apagarRascunhoPaciente(id) {
+      ok(await db().from('rascunho_pacientes').delete().eq('id', id))
+    },
+
+    async rascunhoEvolucoes(dia) {
+      const [doDia, antes] = await Promise.all([
+        db().from('rascunho_evolucoes').select('*').eq('dia', dia),
+        db().from('rascunho_evolucoes').select('*').lt('dia', dia).neq('texto', '').order('dia', { ascending: false }).limit(500),
+      ])
+      const vistos = new Set<string>()
+      const anteriores = (ok(antes) as RascunhoEvolucao[]).filter((e) =>
+        vistos.has(e.rascunho_paciente_id) ? false : (vistos.add(e.rascunho_paciente_id), true),
+      )
+      return { doDia: ok(doDia) as RascunhoEvolucao[], anteriores }
+    },
+
+    async salvarRascunhoEvolucao(pacienteId, dia, campos) {
+      return ok(
+        await db()
+          .from('rascunho_evolucoes')
+          .upsert({ rascunho_paciente_id: pacienteId, dia, ...campos }, { onConflict: 'rascunho_paciente_id,dia' })
+          .select('*')
+          .single(),
+      ) as RascunhoEvolucao
     },
 
     async links(caminhos) {

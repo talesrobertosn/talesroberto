@@ -85,6 +85,8 @@ const TABELAS = [
   'compromissos',
   'projeto_nos',
   'arquivos_pessoais',
+  'rascunho_pacientes',
+  'rascunho_evolucoes',
 ]
 
 beforeAll(async () => {

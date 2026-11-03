@@ -19,6 +19,7 @@ import { PilulaAcademia } from './PilulaAcademia'
 const ITENS = [
   { para: '/', rotulo: 'Início', Icone: IconeInicio },
   { para: '/pacientes', rotulo: 'Pacientes', Icone: IconePacientes },
+  { para: '/rascunho', rotulo: 'Rascunho', Icone: IconeNotas },
   { para: '/treino', rotulo: 'Treino', Icone: IconeTreino },
   { para: '/notas', rotulo: 'Notas', Icone: IconeNotas },
   { para: '/cirurgias', rotulo: 'Cirurgias', Icone: IconeGrafico },
@@ -28,8 +29,8 @@ const ITENS = [
   { para: '/diario', rotulo: 'Diário', Icone: IconeDiario },
 ]
 
-const ABAS_CELULAR = [...ITENS.slice(0, 4), { para: '/mais', rotulo: 'Mais', Icone: IconeReticencias }]
-const DENTRO_DO_MAIS = ['/mais', '/arquivos', '/agenda', '/projetos', '/cirurgias', '/diario', '/ajustes']
+const ABAS_CELULAR = [ITENS[0], ITENS[1], ITENS[3], ITENS[4], { para: '/mais', rotulo: 'Mais', Icone: IconeReticencias }]
+const DENTRO_DO_MAIS = ['/mais', '/rascunho', '/arquivos', '/agenda', '/projetos', '/cirurgias', '/diario', '/ajustes']
 
 const ativo = (atual: string, para: string) => (para === '/' ? atual === '/' : atual === para || atual.startsWith(para + '/'))
 

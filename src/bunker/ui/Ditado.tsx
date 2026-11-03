@@ -30,7 +30,15 @@ export function BotaoDitado({ aoTexto, rotulo = 'Ditar' }: { aoTexto: (trecho: s
   const entregar = useRef(aoTexto)
   entregar.current = aoTexto
 
-  useEffect(() => () => rec.current?.stop(), [])
+  // Saiu da tela (outro paciente, outro dia): para de ouvir e descarta o que ainda chegar.
+  const encerrado = useRef(false)
+  useEffect(() => {
+    encerrado.current = false
+    return () => {
+      encerrado.current = true
+      rec.current?.stop()
+    }
+  }, [])
 
   if (!Construtor)
     return <span className="discreto ditado-dica">Para ditar, toque no 🎤 do teclado do iPhone.</span>
@@ -43,6 +51,7 @@ export function BotaoDitado({ aoTexto, rotulo = 'Ditar' }: { aoTexto: (trecho: s
     r.continuous = true
     r.interimResults = true
     r.onresult = (e) => {
+      if (encerrado.current) return
       let provisorio = ''
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript
