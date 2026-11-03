@@ -36,11 +36,9 @@ Os nomes dos menus do Supabase mudam de vez em quando. Se algum não bater exata
 4. Se aparecer *Prevent use of leaked passwords*, ligue (só existe no plano pago; se não aparecer, tudo bem).
 5. Clique em **Save**.
 
-### 4. Ligar o autenticador (MFA)
+### 4. Autenticador (não é mais usado)
 
-1. **Authentication → Multi-Factor** (ou *MFA*).
-2. Garanta que **TOTP (App Authenticator)** está **Enabled**.
-3. Clique em **Save**.
+Desde 03/11/2026 o bunker entra **só com a senha** (pedido do Tales, para ser rápido na academia). Não precisa ligar nada aqui.
 
 ### 5. Criar o seu usuário (você)
 
@@ -59,7 +57,11 @@ Os nomes dos menus do Supabase mudam de vez em quando. Se algum não bater exata
 
 1. Menu lateral: **SQL Editor → New query**.
 2. Abra o arquivo `supabase/migrations/20261102000100_fundacao.sql` deste repositório, copie **tudo**, cole no editor e clique em **Run**. Deve aparecer *Success. No rows returned*.
-3. Faça o mesmo com os outros arquivos de `supabase/migrations/`, **em ordem de nome**.
+3. Faça o mesmo com os outros arquivos de `supabase/migrations/`, **em ordem de nome**, cada um uma única vez:
+   - `20261102000200_academia_corpo_diario.sql`
+   - `20261102000300_importar_plano.sql`
+   - `20261103000100_senha_notas_aparelhos.sql` (login só com senha, Notas e Aparelhos)
+   - `20261103000200_pacientes.sql` (Pacientes, evoluções e o bucket privado das imagens)
 
 ### 8. Dizer ao banco que você é o dono
 
@@ -101,18 +103,13 @@ Deve aparecer *Success. 1 row affected*. Se aparecer *0 rows*, o e-mail não bat
 
 ## Parte 3 — Primeiro acesso
 
-### 12. Instalar um autenticador no celular (você)
+### 12. Entrar
 
-Use Google Authenticator, Microsoft Authenticator, 1Password ou Authy.
+1. Abra `https://talesrobertosn.github.io/talesroberto/bunker/` e digite a senha. O e-mail já vem preenchido.
+2. No iPhone, deixe as **Chaves do iCloud** salvarem a senha: da próxima vez basta tocar na sugestão do teclado, e o site entra sozinho.
+3. A sessão fica salva no aparelho: a senha só é pedida de novo depois de sair ou de desconectar o aparelho em **Mais → Ajustes → Aparelhos conectados**.
 
-### 13. Entrar
-
-1. Abra `https://talesrobertosn.github.io/talesroberto/bunker/`.
-2. Entre com o e-mail e a senha do passo 5.
-3. Na primeira vez aparece um **QR code**. Escaneie com o autenticador e digite o código de 6 dígitos.
-4. Pronto. Nas próximas vezes, ele pede senha e código.
-
-> **Guarde o "segredo" mostrado abaixo do QR code** no seu gerenciador de senhas. Se você perder o celular, ele permite recadastrar o autenticador.
+> Dica: no Safari, **Compartilhar → Adicionar à Tela de Início** deixa o bunker com cara de app.
 
 ### 14. Começar o treino
 
@@ -120,9 +117,14 @@ Abra **Treino** e toque em **Começar com o Bloco 1**. Os quatro treinos da plan
 
 ---
 
-## Se perder o celular do autenticador
+## Esqueci a senha
 
-1. Entre no painel do Supabase: **Authentication → Users**, abra o seu usuário e remova o fator MFA.
-2. No próximo login, o site pede um novo QR code.
+No **SQL Editor**, troque a senha e o e-mail e rode (depois apague a query, porque a senha fica escrita nela):
 
-O painel do Supabase tem a própria senha e, idealmente, o próprio MFA. Ligue o MFA da sua conta Supabase em **Account → Security**.
+```sql
+update auth.users
+set encrypted_password = extensions.crypt('SENHA-NOVA', extensions.gen_salt('bf'))
+where email = 'SEU-EMAIL-AQUI';
+```
+
+Ligue o MFA da sua conta do **painel** do Supabase em **Account → Security**: é ele que protege o banco inteiro.

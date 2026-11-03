@@ -3,22 +3,27 @@
 Site pessoal com duas partes:
 
 - **`/`**, a casa: página pública "Dr. Tales Roberto". No futuro vira o site profissional.
-- **`/bunker/`**, o quarto escondido: sistema privado de um único dono, com login, autenticador obrigatório e todos os módulos pessoais.
+- **`/bunker/`**, o quarto escondido: o hub pessoal de um único dono, com login só por senha e todos os módulos.
 
-Esconder o endereço só evita atenção. A proteção real fica no banco: RLS em todas as tabelas, exigência do segundo fator (`aal2`) e um único dono cadastrado. Detalhes em [docs/superpowers/specs](docs/superpowers/specs/2026-11-02-bunker-fase0-academia-design.md).
+Esconder o endereço só evita atenção. A proteção real fica no banco: RLS em todas as tabelas e um único dono cadastrado. Desde 03/11/2026 o segundo fator não é exigido (entrar rápido na academia). Detalhes em [docs/superpowers/specs](docs/superpowers/specs/2026-11-02-bunker-fase0-academia-design.md).
 
-## O que já existe (Fase 0 + Academia)
+## O que já existe
 
-- **Login** com e-mail, senha e autenticador (TOTP). Permite sair deste aparelho ou de todos.
+- **Pacientes:** nome, nascimento, documento, telefone (ligar e WhatsApp), diagnóstico, pós-operatório automático, linha do tempo de evoluções (consulta, cirurgia, retorno, raio-x) e imagens/PDFs num bucket privado, reduzidas no próprio celular antes de subir.
+- **Notas:** abas de texto livre (estilo Dontpad, salvas sozinhas) e abas de lista com checklist; copiar com um toque.
+- **Aparelhos conectados:** lista de sessões abertas, desconectar um ou todos os outros; troca de senha.
+
+- **Login** só com a senha (o e-mail vem preenchido), compatível com as Chaves do iCloud.
 - **Treino:**
   - o Bloco 1 da planilha (Upper/Lower A/B, rodadas 1–6 com RIR, deload);
-  - treino do dia em pares, com cada série salva na hora e sugestão de carga pela última vez;
-  - cronômetro de descanso e progressão dupla;
+  - modo academia: um exercício aberto por vez, alternando o par, botão grande para salvar a série, tela sempre acesa;
+  - treinos e séries editáveis e apagáveis a qualquer momento;
+  - descanso com bipe e vibração e progressão dupla;
   - progresso por exercício (1RM estimado, recordes, rodada 1 × 5);
   - histórico;
   - exportação em CSV, XLSX e JSON.
 - **Corpo:** peso semanal, ritmo de ganho contra a faixa-alvo e metas de macros.
-- **Diário:** registros rápidos ou longos, humor, categorias (inclusive personalizadas), etiquetas e busca em português.
+- **Diário:** registros com humor, categorias, pessoas/etiquetas, dia escolhido, busca que ignora acentos e lembrança do que foi escrito há um mês.
 - **Aparência:** tema claro e escuro, no celular e no computador.
 
 ## Colocar no ar

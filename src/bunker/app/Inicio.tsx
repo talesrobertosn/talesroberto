@@ -1,20 +1,30 @@
 import { repo } from '../dados/repo'
 import { rota } from './rota'
 import { Carregando, Falha, useDados } from '../ui/componentes'
-import { IconeSeta } from '../ui/icones'
-import { dataLonga, inteiro, kg as fmtKg, quando, saudacao } from '../ui/formato'
+import { IconeDiario, IconeMais, IconeNotas, IconePacientes, IconeSeta, IconeTreino } from '../ui/icones'
+import { dataLonga, quando, saudacao } from '../ui/formato'
 import { carregarPainel, seriesDaFicha } from '../treino/estado'
-import { Compor } from '../diario/Diario'
-import { CATEGORIAS_PADRAO } from '../dados/tipos'
+import { haUmMes } from '../diario/Diario'
+import { idade, posOperatorio } from '../pacientes/util'
+
+// Início: o que importa hoje, em um olhar. Atalhos grandes para o que se faz com uma mão.
 
 async function carregar() {
-  const [painel, pesos, registros] = await Promise.all([carregarPainel(), repo.pesos(), repo.registros({ limite: 3 })])
-  return { painel, pesos, registros }
+  const [painel, pacientes, registros] = await Promise.all([
+    carregarPainel(),
+    repo.pacientes().catch(() => []),
+    repo.registros({ limite: 400 }),
+  ])
+  return { painel, pacientes, registros }
 }
 
 export function Inicio() {
   const { dados, erro, carregando, recarregar } = useDados(carregar)
   const hoje = new Date().toISOString()
+  const recentes = dados
+    ? [...dados.pacientes].sort((a, b) => (b.ultima_data ?? b.criado_em).localeCompare(a.ultima_data ?? a.criado_em)).slice(0, 4)
+    : []
+  const lembrancas = dados ? haUmMes(dados.registros) : []
 
   return (
     <div className="pagina">
@@ -25,6 +35,37 @@ export function Inicio() {
         </h1>
       </header>
 
+      <nav className="atalhos" aria-label="Atalhos">
+        <a className="atalho" href={rota('/pacientes/novo')}>
+          <IconePacientes />
+          <span>
+            <strong>Novo paciente</strong>
+            <small>Cadastro e evolução</small>
+          </span>
+        </a>
+        <a className="atalho" href={rota(dados?.painel.aberta ? `/treino/sessao/${dados.painel.aberta.id}` : '/treino')}>
+          <IconeTreino />
+          <span>
+            <strong>{dados?.painel.aberta ? 'Continuar treino' : 'Treinar'}</strong>
+            <small>{dados?.painel.aberta?.ficha_nome ?? dados?.painel.proximo?.ficha.nome ?? 'Academia'}</small>
+          </span>
+        </a>
+        <a className="atalho" href={rota('/notas')}>
+          <IconeNotas />
+          <span>
+            <strong>Notas</strong>
+            <small>Blocos e listas</small>
+          </span>
+        </a>
+        <a className="atalho" href={rota('/diario')}>
+          <IconeDiario />
+          <span>
+            <strong>Diário</strong>
+            <small>Escrever ou buscar</small>
+          </span>
+        </a>
+      </nav>
+
       {erro != null && <Falha erro={erro} tentar={recarregar} />}
       {carregando && !dados && <Carregando linhas={3} />}
 
@@ -32,64 +73,73 @@ export function Inicio() {
         <>
           <TreinoDoDia dados={dados} />
 
-          <section className="painel painel-corpo">
-            <Compor categorias={CATEGORIAS_PADRAO} aoSalvar={recarregar} compacto />
-          </section>
+          {lembrancas.length > 0 && (
+            <a className="lembranca" href={rota('/diario')}>
+              <span className="lembranca-rotulo">Há cerca de um mês você escreveu</span>
+              <span className="lembranca-texto">{lembrancas[0].titulo ?? lembrancas[0].texto}</span>
+              <span className="discreto">
+                {dataLonga(lembrancas[0].escrito_em)}
+                {lembrancas[0].etiquetas.length > 0 && ` · ${lembrancas[0].etiquetas.map((e) => '#' + e).join(' ')}`}
+                {lembrancas.length > 1 && ` · e mais ${lembrancas.length - 1}`}
+              </span>
+            </a>
+          )}
 
-          <section className="grade-2">
-            <div className="secao">
-              <div className="secao-cabecalho">
-                <h2 className="secao-titulo">Diário</h2>
-                <a className="discreto" href={rota('/diario')}>
-                  Abrir
-                </a>
-              </div>
-              <div className="painel lista">
-                {dados.registros.map((r) => (
-                  <a key={r.id} className="linha-lista" href={rota('/diario')}>
+          <section className="secao">
+            <div className="secao-cabecalho">
+              <h2 className="secao-titulo">Pacientes recentes</h2>
+              <a href={rota('/pacientes')}>Ver todos</a>
+            </div>
+            <div className="painel lista">
+              {recentes.map((p) => {
+                const po = posOperatorio(p.cirurgia_data)
+                const anos = idade(p.nascimento)
+                return (
+                  <a key={p.id} className="linha-lista" href={rota(`/pacientes/${p.id}`)}>
                     <span className="linha-principal">
-                      <strong>{r.titulo ?? r.texto.split('\n')[0]}</strong>
-                      <span>
-                        {quando(r.escrito_em)}
-                        {r.categoria ? ` · ${r.categoria}` : ''}
+                      <strong>{p.nome}</strong>
+                      <span className="linha-quebra">
+                        {[anos != null ? `${anos} anos` : null, p.diagnostico].filter(Boolean).join(' · ') || 'Sem diagnóstico'}
                       </span>
                     </span>
-                  </a>
-                ))}
-                {dados.registros.length === 0 && <p className="painel-corpo discreto">Ainda vazio.</p>}
-              </div>
-            </div>
-            <div className="secao">
-              <div className="secao-cabecalho">
-                <h2 className="secao-titulo">Corpo</h2>
-                <a className="discreto" href={rota('/corpo')}>
-                  Abrir
-                </a>
-              </div>
-              <a className="numero" href={rota('/corpo')} style={{ textDecoration: 'none', color: 'inherit' }}>
-                <span className="numero-rotulo">Peso</span>
-                <span className="numero-valor">
-                  {fmtKg(dados.pesos.at(-1)?.kg)}
-                  <small>kg</small>
-                </span>
-                <span className="numero-nota">
-                  {dados.pesos.at(-1) ? `medido ${quando(dados.pesos.at(-1)!.medido_em + 'T12:00:00')}` : 'sem medidas ainda'}
-                </span>
-              </a>
-              <div className="painel lista">
-                {dados.painel.recentes.slice(0, 3).map((s) => (
-                  <a key={s.id} className="linha-lista" href={rota(`/treino/sessao/${s.id}`)}>
-                    <span className="linha-principal">
-                      <strong>{s.ficha_nome}</strong>
-                      <span>{quando(s.iniciada_em)}</span>
-                    </span>
                     <span className="linha-valor">
-                      {s.series}
-                      <small>{inteiro(s.volume)} kg</small>
+                      {po && <span className="etiqueta etiqueta-verde">{po}</span>}
+                      {p.ultima_data && <small>{quando(p.ultima_data)}</small>}
                     </span>
+                    <IconeSeta className="seta" />
                   </a>
-                ))}
-              </div>
+                )
+              })}
+              {recentes.length === 0 && (
+                <a className="linha-lista" href={rota('/pacientes/novo')}>
+                  <IconeMais className="seta" />
+                  <span className="linha-principal">
+                    <strong>Cadastrar o primeiro paciente</strong>
+                    <span>Nome, nascimento, documento, telefone, evoluções e raio-x</span>
+                  </span>
+                </a>
+              )}
+            </div>
+          </section>
+
+          <section className="secao">
+            <div className="secao-cabecalho">
+              <h2 className="secao-titulo">Diário</h2>
+              <a href={rota('/diario')}>Abrir</a>
+            </div>
+            <div className="painel lista">
+              {dados.registros.slice(0, 3).map((r) => (
+                <a key={r.id} className="linha-lista" href={rota('/diario')}>
+                  <span className="linha-principal">
+                    <strong>{r.titulo ?? r.texto.split('\n')[0]}</strong>
+                    <span>
+                      {quando(r.escrito_em)}
+                      {r.categoria ? ` · ${r.categoria}` : ''}
+                    </span>
+                  </span>
+                </a>
+              ))}
+              {dados.registros.length === 0 && <p className="painel-corpo discreto">Ainda vazio.</p>}
             </div>
           </section>
         </>

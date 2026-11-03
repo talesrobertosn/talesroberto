@@ -1,7 +1,7 @@
 // Testes de segurança do banco: aplicam as migrations reais num PostgreSQL embutido (PGlite)
 // com um esquema `auth` mínimo que imita o do Supabase (auth.uid() e auth.jwt() lendo os
-// claims da requisição), e tentam ler/gravar como anônimo, sem MFA, como outro usuário e
-// como o dono. Não substituem os testes no Supabase real, mas exercitam as mesmas políticas.
+// claims da requisição), e tentam ler/gravar como anônimo, como outro usuário e como o dono.
+// Desde 03/11/2026 o bunker entra só com senha: o segundo fator deixou de ser exigido. Não substituem os testes no Supabase real, mas exercitam as mesmas políticas.
 
 import { PGlite } from '@electric-sql/pglite'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -20,6 +20,16 @@ const AUTH_SUPABASE_MINIMO = `
   grant usage on schema auth to anon, authenticated;
   grant usage on schema public to anon, authenticated;
   create table auth.users (id uuid primary key, email text);
+  create table auth.sessions (
+    id uuid primary key,
+    user_id uuid not null references auth.users (id) on delete cascade,
+    created_at timestamptz default now(),
+    updated_at timestamptz default now(),
+    refreshed_at timestamp,
+    not_after timestamptz,
+    user_agent text,
+    ip inet
+  );
   create function auth.jwt() returns jsonb language sql stable as $$
     select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
   $$;
@@ -48,9 +58,13 @@ async function como<T>(
   }
 }
 
-const dono2fa = { sub: DONO, role: 'authenticated', aal: 'aal2' }
-const donoSoSenha = { sub: DONO, role: 'authenticated', aal: 'aal1' }
-const intruso2fa = { sub: INTRUSO, role: 'authenticated', aal: 'aal2' }
+const SESSAO_ATUAL = '33333333-3333-4333-8333-333333333333'
+const SESSAO_OUTRA = '44444444-4444-4444-8444-444444444444'
+const SESSAO_INTRUSO = '55555555-5555-4555-8555-555555555555'
+
+const dono2fa = { sub: DONO, role: 'authenticated', aal: 'aal2', session_id: SESSAO_ATUAL }
+const donoSoSenha = { sub: DONO, role: 'authenticated', aal: 'aal1', session_id: SESSAO_ATUAL }
+const intruso2fa = { sub: INTRUSO, role: 'authenticated', aal: 'aal2', session_id: SESSAO_INTRUSO }
 
 const TABELAS = [
   'treino_exercicios',
@@ -63,6 +77,10 @@ const TABELAS = [
   'corpo_metas',
   'diario_categorias',
   'diario_registros',
+  'notas',
+  'pacientes',
+  'paciente_evolucoes',
+  'paciente_arquivos',
 ]
 
 beforeAll(async () => {
@@ -75,6 +93,10 @@ beforeAll(async () => {
   await db.exec(`
     insert into auth.users (id, email) values ('${DONO}', 'dono@exemplo.test'), ('${INTRUSO}', 'intruso@exemplo.test');
     insert into private.dono (user_id) values ('${DONO}');
+    insert into auth.sessions (id, user_id, user_agent, ip) values
+      ('${SESSAO_ATUAL}', '${DONO}', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari', '177.10.0.1'),
+      ('${SESSAO_OUTRA}', '${DONO}', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0', '177.10.0.2'),
+      ('${SESSAO_INTRUSO}', '${INTRUSO}', 'curl/8.0', '10.0.0.9');
   `)
   // Um registro do dono, gravado com MFA.
   await como('authenticated', dono2fa, () =>
@@ -117,16 +139,14 @@ describe('RLS do bunker', () => {
     }
   })
 
-  it('o dono SEM o segundo fator (aal1) não lê nada e não grava nada', async () => {
-    for (const t of TABELAS) {
-      const r = await como('authenticated', donoSoSenha, () => db.query(`select * from public.${t}`))
-      expect(r.rows, t).toHaveLength(0)
-    }
-    await expect(
-      como('authenticated', donoSoSenha, () =>
-        db.query(`insert into public.diario_registros (texto) values ('não deveria entrar')`),
-      ),
-    ).rejects.toThrow(/row-level security/)
+  it('o dono entra só com senha (aal1): lê e grava', async () => {
+    const r = await como('authenticated', donoSoSenha, () => db.query('select nome from public.treino_exercicios'))
+    expect(r.rows).toHaveLength(1)
+    await como('authenticated', donoSoSenha, () =>
+      db.query(`insert into public.notas (titulo, conteudo) values ('Geral', 'anotação de teste')`),
+    )
+    const n = await como('authenticated', donoSoSenha, () => db.query('select conteudo from public.notas'))
+    expect(n.rows).toHaveLength(1)
   })
 
   it('outro usuário com MFA, que não é o dono, não lê nada', async () => {
@@ -194,9 +214,9 @@ describe('RLS do bunker', () => {
     })
   })
 
-  it('importar o plano sem MFA ou como intruso é recusado', async () => {
+  it('importar o plano como intruso é recusado', async () => {
     const pacote = JSON.stringify(pacoteBloco1()).replace(/'/g, "''")
-    for (const claims of [donoSoSenha, intruso2fa]) {
+    for (const claims of [intruso2fa]) {
       await expect(
         como('authenticated', claims, () => db.query(`select public.treino_importar_plano('${pacote}'::jsonb)`)),
       ).rejects.toThrow(/acesso negado/)
@@ -211,5 +231,55 @@ describe('RLS do bunker', () => {
       db.query(`select id from public.diario_registros where busca @@ websearch_to_tsquery('portuguese', 'registros')`),
     )
     expect(r.rows).toHaveLength(1)
+  })
+
+  it('o dono cadastra paciente, evolução e imagem; o intruso não vê nem altera', async () => {
+    await como('authenticated', donoSoSenha, () =>
+      db.exec(`
+        insert into public.pacientes (id, nome, nascimento, telefone)
+          values ('66666666-6666-4666-8666-666666666666', 'Paciente Fictício', '1980-05-02', '41 99999-0000');
+        insert into public.paciente_evolucoes (id, paciente_id, tipo, texto)
+          values ('77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666', 'cirurgia', 'Placa volar');
+        insert into public.paciente_arquivos (paciente_id, evolucao_id, caminho)
+          values ('66666666-6666-4666-8666-666666666666', '77777777-7777-4777-8777-777777777777', 'x/y/z.jpg');
+      `),
+    )
+    const r = await como('authenticated', donoSoSenha, () =>
+      db.query<{ n: number }>('select count(*)::int as n from public.paciente_arquivos'),
+    )
+    expect(r.rows[0].n).toBe(1)
+    const up = await como('authenticated', intruso2fa, () => db.query(`update public.pacientes set nome = 'invadido'`))
+    expect(up.affectedRows ?? 0).toBe(0)
+    await expect(
+      como('authenticated', intruso2fa, () =>
+        db.query(`insert into public.paciente_evolucoes (paciente_id, texto) values ('66666666-6666-4666-8666-666666666666', 'x')`),
+      ),
+    ).rejects.toThrow(/row-level security/)
+  })
+
+  it('o dono vê só os próprios aparelhos e sabe qual é o atual', async () => {
+    const r = await como('authenticated', donoSoSenha, () =>
+      db.query<{ id: string; atual: boolean; navegador: string }>('select id, atual, navegador from public.bunker_aparelhos()'),
+    )
+    expect(r.rows.map((x) => x.id).sort()).toEqual([SESSAO_ATUAL, SESSAO_OUTRA].sort())
+    expect(r.rows.find((x) => x.id === SESSAO_ATUAL)?.atual).toBe(true)
+    expect(r.rows.find((x) => x.id === SESSAO_OUTRA)?.atual).toBe(false)
+  })
+
+  it('o intruso não vê aparelhos e não desconecta o dono', async () => {
+    const r = await como('authenticated', intruso2fa, () => db.query('select * from public.bunker_aparelhos()'))
+    expect(r.rows).toHaveLength(0)
+    await expect(
+      como('authenticated', intruso2fa, () => db.query(`select public.bunker_desconectar('${SESSAO_OUTRA}')`)),
+    ).rejects.toThrow(/acesso negado/)
+    await expect(como('anon', { role: 'anon' }, () => db.query('select * from public.bunker_aparelhos()'))).rejects.toThrow(
+      /permission denied/,
+    )
+  })
+
+  it('o dono desconecta outro aparelho', async () => {
+    await como('authenticated', donoSoSenha, () => db.query(`select public.bunker_desconectar('${SESSAO_OUTRA}')`))
+    const r = await db.query<{ id: string }>('select id from auth.sessions order by id')
+    expect(r.rows.map((x) => x.id)).toEqual([SESSAO_ATUAL, SESSAO_INTRUSO])
   })
 })

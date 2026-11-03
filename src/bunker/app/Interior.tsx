@@ -2,6 +2,11 @@ import { Casca } from './Casca'
 import { casar, useRota } from './rota'
 import { Inicio } from './Inicio'
 import { Ajustes } from './Ajustes'
+import { Mais } from './Mais'
+import { Notas } from '../notas/Notas'
+import { Pacientes } from '../pacientes/Pacientes'
+import { PacienteFicha } from '../pacientes/PacienteFicha'
+import { PacienteEditar, PacienteNovo } from '../pacientes/PacienteForm'
 import { TreinoHome } from '../treino/TreinoHome'
 import { TreinoSessao } from '../treino/TreinoSessao'
 import { ExercicioProgresso } from '../treino/ExercicioProgresso'
@@ -24,6 +29,14 @@ function Pagina({ caminho, email }: { caminho: string; email: string }) {
   if (p) return <ExercicioProgresso exercicioId={p.id} />
   p = casar('/treino/ficha/:id', caminho)
   if (p) return <FichaDetalhe fichaId={p.id} />
+  if (caminho === '/pacientes') return <Pacientes />
+  if (caminho === '/pacientes/novo') return <PacienteNovo />
+  p = casar('/pacientes/:id/editar', caminho)
+  if (p) return <PacienteEditar id={p.id} />
+  p = casar('/pacientes/:id', caminho)
+  if (p) return <PacienteFicha id={p.id} />
+  if (caminho === '/notas') return <Notas />
+  if (caminho === '/mais') return <Mais />
   if (caminho === '/corpo') return <Corpo />
   if (caminho === '/diario') return <Diario />
   if (caminho === '/ajustes') return <Ajustes email={email} />

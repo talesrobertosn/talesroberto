@@ -126,6 +126,57 @@ export type RegistroDiario = {
 
 export type NovoRegistroDiario = Omit<RegistroDiario, 'id' | 'escrito_em'> & { escrito_em?: string }
 
+export type Nota = { id: string; titulo: string; tipo: 'texto' | 'lista'; conteudo: string; ordem: number; atualizado_em: string }
+
+export type Paciente = {
+  id: string
+  nome: string
+  nascimento: string | null
+  documento: string | null
+  telefone: string | null
+  diagnostico: string | null
+  observacoes: string | null
+  arquivado: boolean
+  criado_em: string
+  atualizado_em: string
+}
+
+export type NovoPaciente = Pick<Paciente, 'nome' | 'nascimento' | 'documento' | 'telefone' | 'diagnostico' | 'observacoes'>
+
+/** Paciente na lista: com a data do último registro e da cirurgia mais recente (para o "PO"). */
+export type PacienteResumo = Paciente & { ultima_data: string | null; cirurgia_data: string | null; registros: number }
+
+export type TipoEvolucao = 'consulta' | 'cirurgia' | 'retorno' | 'raio-x' | 'evolucao'
+
+export type Arquivo = {
+  id: string
+  paciente_id: string
+  evolucao_id: string | null
+  caminho: string
+  miniatura: string | null
+  tipo: string
+  bytes: number | null
+  largura: number | null
+  altura: number | null
+  legenda: string | null
+  criado_em: string
+}
+
+export type Evolucao = {
+  id: string
+  paciente_id: string
+  data: string
+  tipo: TipoEvolucao
+  texto: string
+  criado_em: string
+  arquivos: Arquivo[]
+}
+
+export type NovaEvolucao = Pick<Evolucao, 'paciente_id' | 'data' | 'tipo' | 'texto'>
+
+/** Arquivo pronto para subir: a imagem já reduzida no aparelho e a miniatura da linha do tempo. */
+export type EnvioArquivo = { principal: Blob; miniatura: Blob | null; tipo: string; largura: number | null; altura: number | null }
+
 /** Tudo o que as telas do bunker pedem ao banco. Há duas implementações: Supabase e memória (demo). */
 export interface Repositorio {
   // Academia
@@ -158,6 +209,23 @@ export interface Repositorio {
   registros(filtro: { busca?: string; categoria?: string; limite?: number }): Promise<RegistroDiario[]>
   salvarRegistro(r: NovoRegistroDiario, id?: string): Promise<RegistroDiario>
   apagarRegistro(id: string): Promise<void>
+  // Notas
+  notas(): Promise<Nota[]>
+  criarNota(titulo: string, ordem: number, tipo?: Nota['tipo']): Promise<Nota>
+  salvarNota(id: string, campos: Partial<Pick<Nota, 'titulo' | 'conteudo' | 'ordem' | 'tipo'>>): Promise<Nota>
+  apagarNota(id: string): Promise<void>
+  // Pacientes
+  pacientes(): Promise<PacienteResumo[]>
+  paciente(id: string): Promise<Paciente | null>
+  salvarPaciente(p: Partial<NovoPaciente>, id?: string): Promise<Paciente>
+  apagarPaciente(id: string): Promise<void>
+  evolucoes(pacienteId: string): Promise<Evolucao[]>
+  salvarEvolucao(e: Partial<NovaEvolucao>, id?: string): Promise<Evolucao>
+  apagarEvolucao(e: Evolucao): Promise<void>
+  enviarArquivo(pacienteId: string, evolucaoId: string, envio: EnvioArquivo): Promise<Arquivo>
+  apagarArquivo(a: Arquivo): Promise<void>
+  /** Links temporários (1 h) para abrir arquivos do bucket privado. */
+  links(caminhos: string[]): Promise<Record<string, string>>
 }
 
 export const CATEGORIAS_PADRAO: Pick<CategoriaDiario, 'nome' | 'tom'>[] = [
