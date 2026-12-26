@@ -3,7 +3,7 @@ import { faixaDaSerie, lerDescanso, lerPrescricao, lerReferencia } from './presc
 import { compararRodadas, evolucaoDiaria, recordes, umRmEstimado, volume } from './forca'
 import { proximoPasso } from './rodada'
 import { COLUNAS, paraCsv, paraJson, paraPlanilha, type LinhaExportacao } from './exportacao'
-import { EXERCICIOS, FICHAS, METAS_CORPO, PLANO } from '../bunker/treino/bloco1'
+import { EXERCICIOS, FICHAS, PLANO } from '../treino/bloco1'
 
 describe('prescrição da planilha', () => {
   it('separa série principal e séries de apoio', () => {
@@ -169,11 +169,6 @@ describe('Bloco 1 transcrito da planilha', () => {
 
   it('não tem exercício duplicado', () => {
     expect(nomes.size).toBe(EXERCICIOS.length)
-  })
-
-  it('metas do corpo como na aba Corpo', () => {
-    expect(METAS_CORPO.kcal).toBe(2770)
-    expect(METAS_CORPO.proteinaG).toBe(138)
   })
 })
 
